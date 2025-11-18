@@ -1,0 +1,51 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:components="clr-namespace:RPGA_Import.UI.Components"
+        mc:Ignorable="d" d:DesignWidth="650" d:DesignHeight="380"
+        x:Class="RPGA_Import.UI.SequentialPickerWindow"
+        Title="RPGA Import - Select Directories"
+        Width="650"
+        Height="380"
+        WindowStartupLocation="CenterScreen"
+        CanResize="False"
+        Background="#2D2D30">
+    
+    <StackPanel Margin="20">
+        <!-- Input Directory Picker -->
+        <components:FolderPicker Name="InputPicker"
+                                 Label="Input Directory:"/>
+
+        <!-- Output Directory Picker -->
+        <components:FolderPicker Name="OutputPicker"
+                                 Label="Output Directory:"
+                                 Margin="0,15,0,0"/>
+
+        <!-- Append Tilesets Checkbox -->
+        <CheckBox Name="AppendTilesetsCheckbox"
+                  Content="Append Tilesets"
+                  IsChecked="True"
+                  Foreground="White"
+                  Margin="0,10,0,0"
+                  HorizontalAlignment="Left"/>
+
+        <!-- Status Label -->
+        <TextBlock Name="StatusLabel"
+                   Text="Please select input and output directories.&#x0A;Tilesets.json will be loaded from &lt;input&gt;/data/Tilesets.json&#x0A;Output directory must be an existing RPGA project."
+                   Foreground="Red"
+                   TextWrapping="Wrap"
+                   Margin="0,10,0,15"
+                   HorizontalAlignment="Center"/>
+
+        <!-- OK/Cancel Buttons -->
+        <components:OkCancelButtons Name="ActionButtons"/>
+
+        <!-- Progress Indicator -->
+        <components:ProgressIndicator Name="ProgressIndicator"/>
+
+        <!-- Log Viewer -->
+        <components:LogViewer Name="LogViewer"
+                             Margin="0,15,0,0"/>
+    </StackPanel>
+</Window>

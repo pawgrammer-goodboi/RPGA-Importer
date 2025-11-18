@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="610" d:DesignHeight="65"
+             x:Class="RPGA_Import.UI.Components.FolderPicker">
+
+    <StackPanel>
+        <!-- Label -->
+        <TextBlock Name="LabelText"
+                   Text="Directory:"
+                   Margin="0,0,0,5"
+                   Foreground="White"/>
+
+        <!-- Picker Row -->
+        <DockPanel>
+            <Button Name="PickerButton"
+                    Content="..."
+                    Width="40"
+                    Height="32"
+                    DockPanel.Dock="Right"
+                    HorizontalContentAlignment="Center"
+                    VerticalContentAlignment="Center"
+                    Margin="5,0,0,0"
+                    FontSize="16"
+                    FontWeight="Bold"
+                    Background="#3C3C40"
+                    Foreground="White"/>
+
+            <Border Height="32"
+                    Background="#3C3C40"
+                    BorderBrush="#50505484"
+                    BorderThickness="1">
+                <TextBlock Name="PathDisplay"
+                           Text="(no directory selected)"
+                           Foreground="Gray"
+                           VerticalAlignment="Center"
+                           Padding="8,0,0,0"
+                           TextTrimming="CharacterEllipsis"/>
+            </Border>
+        </DockPanel>
+    </StackPanel>
+</UserControl>
