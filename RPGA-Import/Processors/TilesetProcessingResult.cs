@@ -20,26 +20,38 @@ public class UniversalTileMapping
     public string SpritesheetPath { get; set; }
 
     /// <summary>
-    /// Row index in the spritesheet (0-based, increases downward)
+    /// Row index in the spritesheet (0-based, increases downward, in 48px units)
     /// </summary>
     public int TileRow { get; set; }
 
     /// <summary>
-    /// Column index in the spritesheet (0-based, increases rightward)
+    /// Column index in the spritesheet (0-based, increases rightward, in 48px units)
     /// </summary>
     public int TileColumn { get; set; }
 
-    public UniversalTileMapping(AbstractTileType tileType, string spritesheetPath, int tileRow, int tileColumn)
+    /// <summary>
+    /// Corner X coordinate (0-based, in 24px units)
+    /// </summary>
+    public int CornerX { get; set; }
+
+    /// <summary>
+    /// Corner Y coordinate (0-based, in 24px units)
+    /// </summary>
+    public int CornerY { get; set; }
+
+    public UniversalTileMapping(AbstractTileType tileType, string spritesheetPath, int tileRow, int tileColumn, int cornerX, int cornerY)
     {
         TileType = tileType;
         SpritesheetPath = spritesheetPath;
         TileRow = tileRow;
         TileColumn = tileColumn;
+        CornerX = cornerX;
+        CornerY = cornerY;
     }
 
     public override string ToString()
     {
-        return $"{TileType} at ({TileRow},{TileColumn}) in {Path.GetFileName(SpritesheetPath)}";
+        return $"{TileType} at ({TileRow},{TileColumn}) corner({CornerX},{CornerY}) in {Path.GetFileName(SpritesheetPath)}";
     }
 }
 
@@ -74,6 +86,13 @@ public class TilesetProcessingResult
     public List<UniversalTileMapping> TileMappings { get; set; }
 
     /// <summary>
+    /// Dictionary mapping RPG Maker tile IDs to resolved tiles.
+    /// Key is the RPG Maker tile ID (base ID for autotiles).
+    /// Used by map processing to resolve tile references.
+    /// </summary>
+    public Dictionary<int, ResolvedTile> TileIdDictionary { get; set; }
+
+    /// <summary>
     /// Original tileset name from source
     /// </summary>
     public string SourceTilesetName { get; set; }
@@ -96,5 +115,6 @@ public class TilesetProcessingResult
         GeneratedImageFiles = new List<string>();
         GeneratedJsonFiles = new List<string>();
         TileMappings = new List<UniversalTileMapping>();
+        TileIdDictionary = new Dictionary<int, ResolvedTile>();
     }
 }

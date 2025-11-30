@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace RPGA_Import.UI;
@@ -31,7 +32,7 @@ public class AppSettings
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to load settings: {ex.Message}");
+            Debug.WriteLine($"Failed to load settings: {ex.Message}");
         }
 
         return new AppSettings();
@@ -53,7 +54,7 @@ public class AppSettings
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to save settings: {ex.Message}");
+            Debug.WriteLine($"Failed to save settings: {ex.Message}");
         }
     }
 }

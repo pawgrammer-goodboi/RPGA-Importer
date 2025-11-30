@@ -2,6 +2,7 @@ using SixLabors.ImageSharp;
 using RPGA_Import.UniversalModels;
 using SixLabors.ImageSharp.PixelFormats;
 using RPGA_Import.Input;
+using static RPGA_Import.Common.TileConstants;
 
 namespace RPGA_Import.Input.SheetProcessors;
 
@@ -19,8 +20,8 @@ public class A1SheetProcessor : BaseSheetProcessor
         var tiles = new List<AbstractTileType>();
         int tileTypeIndex = 0;
 
-        int tilesHigh = image.Height / TILE_SIZE;
-        int tilesWide = image.Width / TILE_SIZE;
+        int tilesHigh = image.Height / TileSize;
+        int tilesWide = image.Width / TileSize;
 
         // Process in 3-row sections
         for (int sectionRow = 0; sectionRow < tilesHigh; sectionRow += 3)
@@ -68,10 +69,10 @@ public class A1SheetProcessor : BaseSheetProcessor
     {
         var terraformImage = ExtractImageRegion(
             image,
-            col * TILE_SIZE,
-            sectionRow * TILE_SIZE,
-            2 * TILE_SIZE,
-            3 * TILE_SIZE
+            col * TileSize,
+            sectionRow * TileSize,
+            2 * TileSize,
+            3 * TileSize
         );
 
         var flags = GetFlags(flagsArray, tileIndex);
@@ -100,26 +101,26 @@ public class A1SheetProcessor : BaseSheetProcessor
         // Frame c: columns 4-5
         var frameA = ExtractImageRegion(
             image,
-            (col + 0) * TILE_SIZE,
-            sectionRow * TILE_SIZE,
-            2 * TILE_SIZE,
-            3 * TILE_SIZE
+            (col + 0) * TileSize,
+            sectionRow * TileSize,
+            2 * TileSize,
+            3 * TileSize
         );
 
         var frameB = ExtractImageRegion(
             image,
-            (col + 2) * TILE_SIZE,
-            sectionRow * TILE_SIZE,
-            2 * TILE_SIZE,
-            3 * TILE_SIZE
+            (col + 2) * TileSize,
+            sectionRow * TileSize,
+            2 * TileSize,
+            3 * TileSize
         );
 
         var frameC = ExtractImageRegion(
             image,
-            (col + 4) * TILE_SIZE,
-            sectionRow * TILE_SIZE,
-            2 * TILE_SIZE,
-            3 * TILE_SIZE
+            (col + 4) * TileSize,
+            sectionRow * TileSize,
+            2 * TileSize,
+            3 * TileSize
         );
 
         var flags = GetFlags(flagsArray, tileIndex);
@@ -159,10 +160,10 @@ public class A1SheetProcessor : BaseSheetProcessor
         {
             var waterfallImage = ExtractImageRegion(
                 image,
-                col * TILE_SIZE,
-                (startRow + frame) * TILE_SIZE,
-                2 * TILE_SIZE,
-                TILE_SIZE
+                col * TileSize,
+                (startRow + frame) * TileSize,
+                2 * TileSize,
+                TileSize
             );
 
             frames.Add(new TerraformingTileType(

@@ -1,122 +1,199 @@
+using RPGA_Import.Common;
 using RPGA_Import.Database;
-using RPGA_Import.Input;
-using RPGA_Import.UI;
 
 namespace RPGA_Import.Processors;
 
 /// <summary>
-/// Master processor that orchestrates all individual processors and handles database updates
+/// Master processor that orchestrates all individual processors and handles database updates.
+///
+/// Data Flow (Conversion Phase):
+/// 1. ProcessTilesets(context) → tilesetResults
+/// 2. ProcessMaps(config, services, tilesetResults) → mapResults
+///
+/// Data Flow (Database Phase):
+/// 3. UpdateTilesets(tilesetResults) → database updated
+/// 4. UpdateMaps(mapResults) → database updated
+///
+/// Conversion is separated from database writes so all processing completes
+/// before any database modifications occur.
 /// </summary>
 public class MasterProcessor
 {
     private readonly TilesetProcessor _tilesetProcessor;
-    private readonly DatabaseEditor _databaseEditor;
-    private const double NUMBER_OF_STEPS = 2; // Processing tilesets + updating database
+    private readonly MapProcessor _mapProcessor;
+    private readonly RpgaEditor _rpgaEditor;
+    private const double NumberOfSteps = 4;
 
-    public MasterProcessor()
+    public MasterProcessor(
+        TilesetProcessor tilesetProcessor,
+        MapProcessor mapProcessor,
+        RpgaEditor rpgaEditor)
     {
-        _tilesetProcessor = new TilesetProcessor();
-        _databaseEditor = new DatabaseEditor();
-    }
-
-    private void Log(string message, Action<string>? logger)
-    {
-        Console.WriteLine(message);
-        logger?.Invoke(message);
+        _tilesetProcessor = tilesetProcessor;
+        _mapProcessor = mapProcessor;
+        _rpgaEditor = rpgaEditor;
     }
 
     /// <summary>
-    /// Process all data and update the database
+    /// Process all data and update the database.
+    ///
+    /// Pipeline phases:
+    /// - Conversion Phase: Process tilesets and maps (no database writes)
+    /// - Database Phase: Write all results to database
     /// </summary>
-    /// <param name="inputDirectory">Input directory containing RPG Maker MZ project</param>
-    /// <param name="outputDirectory">Output directory containing RPGA project</param>
-    /// <param name="appendTilesets">If true, append to existing tilesets. If false, replace all.</param>
-    /// <param name="state">Transformation state for tracking created files (for cleanup on cancellation)</param>
-    /// <param name="cancellationToken">Cancellation token for async cancellation</param>
-    /// <param name="progressReporter">Optional progress reporter</param>
-    /// <param name="logger">Optional logger</param>
-    public void ProcessAll(
-        string inputDirectory,
-        string outputDirectory,
-        bool appendTilesets,
-        TransformationState state,
-        CancellationToken cancellationToken,
-        ProgressReporter? progressReporter = null,
-        Action<string>? logger = null)
+    /// <param name="context">Processing context containing configuration and services</param>
+    /// <returns>Processing results for external use (e.g., by ConversionRunner)</returns>
+    public MasterProcessingResult ProcessAllFiles(ProcessingContext context)
     {
+        var logger = context.Logger;
+        var services = context.Services;
+
         try
         {
-            Log("\n" + new string('=', 60), logger);
-            Log("MASTER PROCESSOR - Starting processing pipeline", logger);
-            Log(new string('=', 60), logger);
+            logger.LogSection("MASTER PROCESSOR - Starting processing pipeline");
 
-            cancellationToken.ThrowIfCancellationRequested();
+            // ===== CONVERSION PHASE =====
+            // All processing happens here, no database writes
+            var result = RunConversionPhase(context);
 
-            // Step 1: Process tilesets (loads data internally) (50% of total progress)
-            progressReporter?.BeginStep("Processing tilesets", 1.0 / NUMBER_OF_STEPS);
+            services.ThrowIfCancellationRequested();
 
-            var tilesetResults = _tilesetProcessor.ProcessTilesets(
-                inputDirectory,
-                outputDirectory,
-                state,
-                cancellationToken,
-                progressReporter,
-                logger);
+            // ===== DATABASE PHASE =====
+            // All database writes happen here, after conversion is complete
+            RunDatabasePhase(context, result);
 
-            // Files and directories are now tracked immediately by TilesetProcessor
+            logger.LogSection("MASTER PROCESSOR - Processing pipeline complete");
 
-            progressReporter?.EndStep();
-
-            cancellationToken.ThrowIfCancellationRequested();
-
-            // Step 2: Update database with all results (50% of total progress)
-            if (tilesetResults.Count > 0)
-            {
-                progressReporter?.BeginStep("Updating database", 1.0 / NUMBER_OF_STEPS);
-
-                // Extract Tileset objects from results
-                var reconstructedTilesets = tilesetResults
-                    .Select(r => r.ReconstructedTileset)
-                    .ToList();
-
-                cancellationToken.ThrowIfCancellationRequested();
-
-                Log($"\nUpdating database with {reconstructedTilesets.Count} tileset(s)", logger);
-                _databaseEditor.UpdateTilesets(
-                    outputDirectory,
-                    reconstructedTilesets,
-                    appendTilesets,
-                    cancellationToken,
-                    progressReporter,
-                    logger);
-
-                progressReporter?.EndStep();
-            }
-            else
-            {
-                Log("\nNo tilesets were successfully reconstructed. Database not updated.", logger);
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-
-            Log("\n" + new string('=', 60), logger);
-            Log("MASTER PROCESSOR - Processing pipeline complete", logger);
-            Log(new string('=', 60), logger);
+            return result;
         }
         catch (OperationCanceledException)
         {
-            Log("\n" + new string('=', 60), logger);
-            Log("MASTER PROCESSOR - Processing cancelled by user", logger);
-            Log(new string('=', 60), logger);
-            throw; // Re-throw to propagate cancellation to caller
+            logger.LogSection("MASTER PROCESSOR - Processing cancelled by user");
+            throw;
         }
         catch (Exception ex)
         {
-            Log("\n" + new string('=', 60), logger);
-            Log($"MASTER PROCESSOR - Fatal error: {ex.Message}", logger);
-            Log($"  {ex.StackTrace}", logger);
-            Log(new string('=', 60), logger);
-            throw; // Re-throw unexpected exceptions
+            logger.LogSection("MASTER PROCESSOR - Fatal error");
+            logger.LogError("Fatal error", ex);
+            logger.LogSectionEnd();
+            throw;
         }
     }
+
+    /// <summary>
+    /// Runs the conversion phase: processes tilesets and maps without database writes.
+    /// </summary>
+    private MasterProcessingResult RunConversionPhase(ProcessingContext context)
+    {
+        var logger = context.Logger;
+        var services = context.Services;
+        var result = new MasterProcessingResult();
+
+        logger.Log("\n--- CONVERSION PHASE ---");
+
+        services.ThrowIfCancellationRequested();
+
+        // Step 1: Process tilesets
+        // Input: context (config + services)
+        // Output: tilesetResults
+        services.Progress?.BeginStep("Processing tilesets", 1.0 / NumberOfSteps);
+
+        var tilesetResults = _tilesetProcessor.ProcessTilesets(context);
+        result.TilesetResults = tilesetResults;
+
+        services.Progress?.EndStep();
+        services.ThrowIfCancellationRequested();
+
+        // Step 2: Process maps
+        // Input: config, services, tilesetResults (for tile ID dictionaries)
+        // Output: mapResults
+        if (tilesetResults.Count > 0)
+        {
+            services.Progress?.BeginStep("Processing maps", 1.0 / NumberOfSteps);
+
+            var mapResults = _mapProcessor.ProcessMaps(context.Config, services, tilesetResults);
+            result.MapResults = mapResults;
+
+            services.Progress?.EndStep();
+        }
+        else
+        {
+            logger.Log("\nNo tilesets available - skipping map processing.");
+        }
+
+        logger.Log("\n--- CONVERSION PHASE COMPLETE ---");
+
+        return result;
+    }
+
+    /// <summary>
+    /// Runs the database phase: writes all conversion results to the database.
+    /// </summary>
+    private void RunDatabasePhase(ProcessingContext context, MasterProcessingResult result)
+    {
+        var logger = context.Logger;
+        var services = context.Services;
+
+        logger.Log("\n--- DATABASE PHASE ---");
+
+        services.ThrowIfCancellationRequested();
+
+        // Step 3: Update tileset database
+        // Input: tilesetResults
+        // Output: database updated (side effect)
+        if (result.TilesetResults.Count > 0)
+        {
+            services.Progress?.BeginStep("Updating tileset database", 1.0 / NumberOfSteps);
+
+            var reconstructedTilesets = result.TilesetResults
+                .Select(r => r.ReconstructedTileset)
+                .ToList();
+
+            logger.Log($"\nUpdating database with {reconstructedTilesets.Count} tileset(s)");
+            _rpgaEditor.UpdateTilesets(context, reconstructedTilesets);
+
+            services.Progress?.EndStep();
+        }
+        else
+        {
+            logger.Log("\nNo tilesets were successfully reconstructed. Tileset database not updated.");
+        }
+
+        services.ThrowIfCancellationRequested();
+
+        // Step 4: Update project with maps
+        // Input: mapResults
+        // Output: project updated (side effect)
+        if (result.MapResults != null && result.MapResults.Maps.Count > 0)
+        {
+            services.Progress?.BeginStep("Updating project with maps", 1.0 / NumberOfSteps);
+
+            _rpgaEditor.UpdateMaps(context, result.MapResults, result.MapResults.MapInfos);
+
+            services.Progress?.EndStep();
+        }
+        else
+        {
+            logger.Log("\nNo maps were successfully processed. Project not updated with maps.");
+        }
+
+        logger.Log("\n--- DATABASE PHASE COMPLETE ---");
+    }
+}
+
+/// <summary>
+/// Results from the master processing pipeline.
+/// Contains all results from sub-processors for external use.
+/// </summary>
+public class MasterProcessingResult
+{
+    /// <summary>
+    /// Results from tileset processing
+    /// </summary>
+    public List<TilesetProcessingResult> TilesetResults { get; set; } = new();
+
+    /// <summary>
+    /// Results from map processing (null if skipped)
+    /// </summary>
+    public AllMapsProcessingResult? MapResults { get; set; }
 }

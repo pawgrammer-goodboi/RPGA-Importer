@@ -1,53 +1,59 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MAR.Game.RPGCore.Models.Maps;
-using RPGA_Import.Input;
+using RPGA_Import.Common;
 using RPGA_Import.UniversalModels;
+using static RPGA_Import.Common.TileConstants;
 
 namespace RPGA_Import.Output;
 
 /// <summary>
-/// Generates MAR.Game.RPGCore tileset detail objects from universal tiles
+/// Generates MAR.Game.RPGCore tileset detail objects from universal tiles.
+///
+/// This class works entirely with universal tile types and output slot configuration -
+/// it has no knowledge of input formats (e.g., RPG Maker sheet types).
 /// </summary>
 public class TilesetDetailsGenerator
 {
-    private const int TILE_SIZE = 48;
     private readonly TilesetDataGenerator _dataGenerator = new();
+    private readonly ILogger? _logger;
+
+    public TilesetDetailsGenerator(ILogger? logger = null)
+    {
+        _logger = logger;
+    }
 
     /// <summary>
-    /// Generate tileset details based on sheet type
+    /// Generate tileset details based on output slot type.
+    /// Works with universal tile types - no input format knowledge needed.
     /// </summary>
     public List<TilesetDetails> GenerateTilesetDetails(
         List<AbstractTileType> tiles,
-        TilesetSheetType sheetType,
+        OutputSlotType slotType,
         string imagePath,
         string tilesetName,
+        OutputSlotConfig? config,
         out List<TilePosition> tilePositions)
     {
         tilePositions = new List<TilePosition>();
         var details = new List<TilesetDetails>();
 
-        switch (sheetType)
+        switch (slotType)
         {
-            case TilesetSheetType.A1:
-                details.AddRange(GenerateA1Details(tiles, imagePath, tilesetName, tilePositions));
+            case OutputSlotType.Animated:
+                details.AddRange(GenerateAnimatedDetails(tiles, imagePath, tilesetName, tilePositions));
                 break;
 
-            case TilesetSheetType.A2:
-                details.Add(GenerateA2Details(tiles, imagePath, tilesetName, tilePositions));
+            case OutputSlotType.Terraforming:
+                details.Add(GenerateTerraformingDetails(tiles, imagePath, tilesetName, tilePositions));
                 break;
 
-            case TilesetSheetType.A3:
-            case TilesetSheetType.A4:
-                details.Add(GenerateStructuralDetails(tiles, sheetType, imagePath, tilesetName, tilePositions));
+            case OutputSlotType.Structural:
+                details.Add(GenerateStructuralDetails(tiles, imagePath, tilesetName, tilePositions));
                 break;
 
-            case TilesetSheetType.A5:
-            case TilesetSheetType.B:
-            case TilesetSheetType.C:
-            case TilesetSheetType.D:
-            case TilesetSheetType.E:
-                details.Add(GenerateBasicDetails(tiles, sheetType, imagePath, tilesetName, tilePositions));
+            case OutputSlotType.Basic:
+                details.Add(GenerateBasicDetails(tiles, imagePath, tilesetName, config, tilePositions));
                 break;
         }
 
@@ -55,10 +61,10 @@ public class TilesetDetailsGenerator
     }
 
     /// <summary>
-    /// Generate A1 details: both AnimatedTilesetDetails and TerraformingTilesetDetails
-    /// A1 has 14 animations in a 7x2 grid, each animation is 2 tiles wide x 9 tiles tall (3 frames)
+    /// Generate animated details: AnimatedTilesetDetails for animation tiles.
+    /// Layout is 7x2 grid, each animation is 2 tiles wide x 9 tiles tall (3 frames stacked).
     /// </summary>
-    private List<TilesetDetails> GenerateA1Details(
+    private List<TilesetDetails> GenerateAnimatedDetails(
         List<AbstractTileType> tiles,
         string imagePath,
         string tilesetName,
@@ -66,60 +72,68 @@ public class TilesetDetailsGenerator
     {
         var details = new List<TilesetDetails>();
 
-        // Count animations (AnimatedTileTypeV2 tiles)
+        // Count animations (AnimatedTileType tiles)
         int animationCount = tiles.Count(t => t is AnimatedTileType);
 
         // Create AnimatedTilesetDetails
-        // A1 animations have 3 frames each
         var animatedDetails = new AnimatedTilesetDetails
         {
             ImageSource = imagePath,
             Frames = 3,              // Each animation has 3 frames
             FrameDuration = 200,      // 200ms per frame
-            IsTerraforming = true,    // A1 animations are terraforming
+            IsTerraforming = true,    // Animated tiles are terraforming
             UnitHeight = 1.0f
         };
 
         // Set Name property (JsonIgnore but needed for initialization)
         typeof(TilesetDetails).GetProperty("Name")!.SetValue(animatedDetails, tilesetName);
 
-        // Filter to only animated tiles (exclude terraforming tiles that are moved to A2)
+        // Filter to only animated tiles (exclude non-animated terraforming tiles)
         var animatedTiles = new List<AbstractTileType>();
 
         // Track animation positions in 7x2 grid (must be done before generating data arrays)
+        // Each animation slot has two coordinate systems:
+        // - Image coordinates: full animation with 3 frames stacked (2×9 tiles = 96×432 pixels)
+        // - Logical coordinates: single-frame for corner mapping (2×3 tiles = 96×144 pixels)
         int animIndex = 0;
+        int imageHeightTiles = TerraformingTileHeight * A1AnimationFrames;  // 3 frames × 3 tiles = 9 tiles (image)
+        int logicalHeightTiles = TerraformingTileHeight;                     // Single frame = 3 tiles (logical)
         foreach (var tile in tiles)
         {
             if (tile is AnimatedTileType)
             {
                 int row = animIndex / 7;
                 int col = animIndex % 7;
-                int x = col * 2 * TILE_SIZE;  // Each animation is 2 tiles wide
-                int y = row * 9 * TILE_SIZE;  // Each animation is 9 tiles tall (3 frames of 3 tiles)
+                int x = col * TerraformingTileWidth * TileSize;       // Each animation is 2 tiles wide
+                int imageY = row * imageHeightTiles * TileSize;        // Image: each row is 9 tiles tall
+                int logicalY = row * logicalHeightTiles * TileSize;    // Logical: each row is 3 tiles tall
 
-                tilePositions.Add(new TilePosition(x, y, 2 * TILE_SIZE, 9 * TILE_SIZE, animIndex));
+                tilePositions.Add(new TilePosition(
+                    x, imageY,
+                    TerraformingTileWidth * TileSize, imageHeightTiles * TileSize,
+                    animIndex,
+                    logicalY, logicalHeightTiles * TileSize));
                 animatedTiles.Add(tile);
                 animIndex++;
             }
         }
 
         // Generate Data and LayerData arrays using only animated tiles
-        // (terraforming tiles are excluded since they're moved to A2)
         animatedDetails.Data = _dataGenerator.GenerateDataArray(animatedTiles, tilePositions);
         animatedDetails.LayerData = _dataGenerator.GenerateLayerDataArray(animatedTiles, tilePositions);
 
         details.Add(animatedDetails);
 
-        Console.WriteLine($"[A1 Details] Created AnimatedTilesetDetails: {animationCount} animations, 3 frames each, 200ms duration");
+        _logger?.Log($"[Animated Details] Created AnimatedTilesetDetails: {animationCount} animations, {A1AnimationFrames} frames each, {DefaultAnimationDurationMs}ms duration");
 
         return details;
     }
 
     /// <summary>
-    /// Generate A2 details: TerraformingTilesetDetails
-    /// A2 has terraforming tiles in 8 tiles per row layout
+    /// Generate terraforming details: TerraformingTilesetDetails.
+    /// Terraforming tiles in 8 tiles per row layout, each tile is 2x3.
     /// </summary>
-    private TilesetDetails GenerateA2Details(
+    private TilesetDetails GenerateTerraformingDetails(
         List<AbstractTileType> tiles,
         string imagePath,
         string tilesetName,
@@ -136,34 +150,31 @@ public class TilesetDetailsGenerator
         typeof(TilesetDetails).GetProperty("Name")!.SetValue(details, tilesetName);
 
         // Track tile positions (8 tiles per row, each tile is 2x3)
-        // Note: positions must be tracked before generating data arrays
-        const int tilesPerRow = 8;
         for (int i = 0; i < tiles.Count; i++)
         {
-            int row = i / tilesPerRow;
-            int col = i % tilesPerRow;
-            int x = col * 2 * TILE_SIZE;
-            int y = row * 3 * TILE_SIZE;
+            int row = i / TerraformingTilesPerRow;
+            int col = i % TerraformingTilesPerRow;
+            int x = col * TerraformingTileWidth * TileSize;
+            int y = row * TerraformingTileHeight * TileSize;
 
-            tilePositions.Add(new TilePosition(x, y, 2 * TILE_SIZE, 3 * TILE_SIZE, i));
+            tilePositions.Add(new TilePosition(x, y, TerraformingTileWidth * TileSize, TerraformingTileHeight * TileSize, i));
         }
 
         // Generate Data and LayerData arrays
         details.Data = _dataGenerator.GenerateDataArray(tiles, tilePositions);
         details.LayerData = _dataGenerator.GenerateLayerDataArray(tiles, tilePositions);
 
-        Console.WriteLine($"[A2 Details] Created TerraformingTilesetDetails: {tiles.Count} tiles");
+        _logger?.Log($"[Terraforming Details] Created TerraformingTilesetDetails: {tiles.Count} tiles");
 
         return details;
     }
 
     /// <summary>
-    /// Generate structural details for A3/A4: StructureTilesetDetails
-    /// Each tile is 2x5 (2x3 terraforming + 2x2 wall)
+    /// Generate structural details: StructureTilesetDetails.
+    /// Each tile is 2x5 (2x3 terraforming roof + 2x2 wall).
     /// </summary>
     private TilesetDetails GenerateStructuralDetails(
         List<AbstractTileType> tiles,
-        TilesetSheetType sheetType,
         string imagePath,
         string tilesetName,
         List<TilePosition> tilePositions)
@@ -181,34 +192,34 @@ public class TilesetDetailsGenerator
         typeof(TilesetDetails).GetProperty("Name")!.SetValue(details, tilesetName);
 
         // Track tile positions (8 tiles per row, each tile is 2x5)
-        const int tilesPerRow = 8;
         for (int i = 0; i < tiles.Count; i++)
         {
-            int row = i / tilesPerRow;
-            int col = i % tilesPerRow;
-            int x = col * 2 * TILE_SIZE;
-            int y = row * 5 * TILE_SIZE;
+            int row = i / TerraformingTilesPerRow;
+            int col = i % TerraformingTilesPerRow;
+            int x = col * TerraformingTileWidth * TileSize;
+            int y = row * StructuralTileHeight * TileSize;
 
-            tilePositions.Add(new TilePosition(x, y, 2 * TILE_SIZE, 5 * TILE_SIZE, i));
+            tilePositions.Add(new TilePosition(x, y, TerraformingTileWidth * TileSize, StructuralTileHeight * TileSize, i));
         }
 
         // Generate Data and LayerData arrays
         details.Data = _dataGenerator.GenerateDataArray(tiles, tilePositions);
         details.LayerData = _dataGenerator.GenerateLayerDataArray(tiles, tilePositions);
 
-        Console.WriteLine($"[{sheetType} Details] Created StructureTilesetDetails: {tiles.Count} tiles, wall height=2 tiles");
+        _logger?.Log($"[Structural Details] Created StructureTilesetDetails: {tiles.Count} tiles, wall height={DefaultWallHeightTiles} tiles");
 
         return details;
     }
 
     /// <summary>
-    /// Generate basic tileset details for A5/B/C/D/E
+    /// Generate basic tileset details: TilesetDetails for flat tiles.
+    /// Uses configurable tiles per row (default 16).
     /// </summary>
     private TilesetDetails GenerateBasicDetails(
         List<AbstractTileType> tiles,
-        TilesetSheetType sheetType,
         string imagePath,
         string tilesetName,
+        OutputSlotConfig? config,
         List<TilePosition> tilePositions)
     {
         var details = new TilesetDetails
@@ -221,25 +232,25 @@ public class TilesetDetailsGenerator
         // Set Name property
         typeof(TilesetDetails).GetProperty("Name")!.SetValue(details, tilesetName);
 
-        // Determine tiles per row based on sheet type
-        int tilesPerRow = sheetType == TilesetSheetType.A5 ? 8 : 16;
+        // Determine tiles per row from config or use default
+        int tilesPerRow = config?.TilesPerRow ?? BasicTilesPerRow;
 
         // Track tile positions
         for (int i = 0; i < tiles.Count; i++)
         {
             int row = i / tilesPerRow;
             int col = i % tilesPerRow;
-            int x = col * TILE_SIZE;
-            int y = row * TILE_SIZE;
+            int x = col * TileSize;
+            int y = row * TileSize;
 
-            tilePositions.Add(new TilePosition(x, y, TILE_SIZE, TILE_SIZE, i));
+            tilePositions.Add(new TilePosition(x, y, TileSize, TileSize, i));
         }
 
         // Generate Data and LayerData arrays
         details.Data = _dataGenerator.GenerateDataArray(tiles, tilePositions);
         details.LayerData = _dataGenerator.GenerateLayerDataArray(tiles, tilePositions);
 
-        Console.WriteLine($"[{sheetType} Details] Created TilesetDetails: {tiles.Count} tiles");
+        _logger?.Log($"[Basic Details] Created TilesetDetails: {tiles.Count} tiles, {tilesPerRow} per row");
 
         return details;
     }
@@ -278,6 +289,6 @@ public class TilesetDetailsGenerator
         string json = JsonSerializer.Serialize(output, options);
         File.WriteAllText(outputPath, json);
 
-        Console.WriteLine($"  ✓ Saved tileset details to: {outputPath}");
+        _logger?.Log($"  Saved tileset details to: {outputPath}");
     }
 }

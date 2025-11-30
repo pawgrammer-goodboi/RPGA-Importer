@@ -1,5 +1,5 @@
-using RPGA_Import.Input;
 using RPGA_Import.UniversalModels;
+using static RPGA_Import.Common.TileConstants;
 
 namespace RPGA_Import.Output;
 
@@ -8,7 +8,6 @@ namespace RPGA_Import.Output;
 /// </summary>
 public class TilesetDataGenerator
 {
-    private const int TILE_SIZE = 48;
 
     /// <summary>
     /// Generate Data array: X,Y,CollisionType,Tag for tiles with collision or terrain tags
@@ -37,12 +36,12 @@ public class TilesetDataGenerator
                 continue;
 
             // Calculate tile grid position from pixel position
-            int tileX = position.X / TILE_SIZE;
-            int tileY = position.Y / TILE_SIZE;
+            int tileX = position.X / TileSize;
+            int tileY = position.Y / TileSize;
 
             // Calculate how many tiles this multi-tile element covers
-            int tilesWide = position.Width / TILE_SIZE;
-            int tilesTall = position.Height / TILE_SIZE;
+            int tilesWide = position.Width / TileSize;
+            int tilesTall = position.Height / TileSize;
 
             // For animations, only use one frame's dimensions (animations have 3 frames stacked vertically)
             // For example, A1 animations are 2×9 tiles total (3 frames of 2×3), but should write data for 2×3
@@ -95,12 +94,12 @@ public class TilesetDataGenerator
                 continue;
 
             // Calculate tile grid position from pixel position
-            int tileX = position.X / TILE_SIZE;
-            int tileY = position.Y / TILE_SIZE;
+            int tileX = position.X / TileSize;
+            int tileY = position.Y / TileSize;
 
             // Calculate how many tiles this multi-tile element covers
-            int tilesWide = position.Width / TILE_SIZE;
-            int tilesTall = position.Height / TILE_SIZE;
+            int tilesWide = position.Width / TileSize;
+            int tilesTall = position.Height / TileSize;
 
             // For animations, only use one frame's dimensions (animations have 3 frames stacked vertically)
             // For example, A1 animations are 2×9 tiles total (3 frames of 2×3), but should write data for 2×3

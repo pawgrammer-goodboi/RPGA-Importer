@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using RPGA_Import.UI.Components;
+using static RPGA_Import.Common.PathConstants;
 
 namespace RPGA_Import.UI;
 
@@ -14,7 +16,7 @@ public class ProcessingRequestedEventArgs : EventArgs
 {
     public string InputDirectory { get; set; } = string.Empty;
     public string OutputDirectory { get; set; } = string.Empty;
-    public bool AppendTilesets { get; set; } = true;
+    public bool DebugMode { get; set; } = false;
     public CancellationToken CancellationToken { get; set; }
 }
 
@@ -29,7 +31,7 @@ public partial class SequentialPickerWindow : Window
 
     private readonly FolderPicker _inputPicker;
     private readonly FolderPicker _outputPicker;
-    private readonly CheckBox _appendTilesetsCheckbox;
+    private readonly CheckBox _debugModeCheckbox;
     private readonly TextBlock _statusLabel;
     private readonly OkCancelButtons _actionButtons;
     private readonly ProgressIndicator _progressIndicator;
@@ -39,8 +41,8 @@ public partial class SequentialPickerWindow : Window
     private CancellationTokenSource? _cancellationTokenSource;
     private bool _isProcessing;
 
-    private const double CollapsedHeight = 380;
-    private const double ExpandedHeight = 600;
+    private const double CollapsedHeight = 420;
+    private const double ExpandedHeight = 640;
 
     // Event for when processing is requested
     public event EventHandler<ProcessingRequestedEventArgs>? ProcessingRequested;
@@ -57,8 +59,8 @@ public partial class SequentialPickerWindow : Window
             ?? throw new InvalidOperationException("InputPicker not found");
         _outputPicker = this.FindControl<FolderPicker>("OutputPicker")
             ?? throw new InvalidOperationException("OutputPicker not found");
-        _appendTilesetsCheckbox = this.FindControl<CheckBox>("AppendTilesetsCheckbox")
-            ?? throw new InvalidOperationException("AppendTilesetsCheckbox not found");
+        _debugModeCheckbox = this.FindControl<CheckBox>("DebugModeCheckbox")
+            ?? throw new InvalidOperationException("DebugModeCheckbox not found");
         _statusLabel = this.FindControl<TextBlock>("StatusLabel")
             ?? throw new InvalidOperationException("StatusLabel not found");
         _actionButtons = this.FindControl<OkCancelButtons>("ActionButtons")
@@ -82,6 +84,8 @@ public partial class SequentialPickerWindow : Window
 
     private void OnLogViewerToggled(object? sender, bool isExpanded)
     {
+        // Disable auto-sizing so manual height takes effect
+        SizeToContent = SizeToContent.Manual;
         // Resize window based on log viewer state
         Height = isExpanded ? ExpandedHeight : CollapsedHeight;
     }
@@ -120,17 +124,17 @@ public partial class SequentialPickerWindow : Window
             {
                 SelectedFolderPath = selectedPath;
                 _inputPicker.SelectedPath = selectedPath;
-                Console.WriteLine($"[DEBUG] Selected folder path: {selectedPath}");
+                Debug.WriteLine($"[DEBUG] Selected folder path: {selectedPath}");
                 UpdateStatus();
             }
             else
             {
-                Console.WriteLine("[DEBUG] No folder selected");
+                Debug.WriteLine("[DEBUG] No folder selected");
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[DEBUG] Exception in OnInputBrowseClicked: {ex}");
+            Debug.WriteLine($"[DEBUG] Exception in OnInputBrowseClicked: {ex}");
             SetStatus($"Error selecting folder: {ex.Message}", "Red");
         }
     }
@@ -145,17 +149,17 @@ public partial class SequentialPickerWindow : Window
             {
                 SelectedOutputPath = selectedPath;
                 _outputPicker.SelectedPath = selectedPath;
-                Console.WriteLine($"[DEBUG] Selected output path: {selectedPath}");
+                Debug.WriteLine($"[DEBUG] Selected output path: {selectedPath}");
                 UpdateStatus();
             }
             else
             {
-                Console.WriteLine("[DEBUG] No output folder selected");
+                Debug.WriteLine("[DEBUG] No output folder selected");
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[DEBUG] Exception in OnOutputBrowseClicked: {ex}");
+            Debug.WriteLine($"[DEBUG] Exception in OnOutputBrowseClicked: {ex}");
             SetStatus($"Error selecting output folder: {ex.Message}", "Red");
         }
     }
@@ -169,8 +173,8 @@ public partial class SequentialPickerWindow : Window
         bool isValidRpgaProject = false;
         if (hasOutput)
         {
-            var contentFolder = Path.Combine(SelectedOutputPath!, "Content");
-            var projectFile = Path.Combine(SelectedOutputPath!, "RPG.project");
+            var contentFolder = GetContentPath(SelectedOutputPath!);
+            var projectFile = GetProjectFilePath(SelectedOutputPath!);
 
             bool hasContentFolder = Directory.Exists(contentFolder);
             bool hasProjectFile = File.Exists(projectFile);
@@ -225,8 +229,8 @@ public partial class SequentialPickerWindow : Window
             return;
 
         // Validate RPGA project structure
-        var contentFolder = Path.Combine(SelectedOutputPath, "Content");
-        var projectFile = Path.Combine(SelectedOutputPath, "RPG.project");
+        var contentFolder = GetContentPath(SelectedOutputPath);
+        var projectFile = GetProjectFilePath(SelectedOutputPath);
 
         if (!Directory.Exists(contentFolder) || !File.Exists(projectFile))
         {
@@ -260,7 +264,7 @@ public partial class SequentialPickerWindow : Window
         {
             InputDirectory = SelectedFolderPath,
             OutputDirectory = SelectedOutputPath,
-            AppendTilesets = _appendTilesetsCheckbox.IsChecked ?? true,
+            DebugMode = _debugModeCheckbox.IsChecked ?? false,
             CancellationToken = _cancellationTokenSource.Token
         };
 
@@ -324,6 +328,31 @@ public partial class SequentialPickerWindow : Window
 
         // Update status to show completion
         SetStatus("✓ Processing completed successfully! You can run another import or close the window.", "Green");
+        _actionButtons.OkEnabled = true;
+    }
+
+    /// <summary>
+    /// Called when processing fails with an error.
+    /// Displays the error message and resets the UI for another attempt.
+    /// </summary>
+    /// <param name="errorMessage">The error message to display</param>
+    public void ProcessingFailed(string errorMessage)
+    {
+        _isProcessing = false;
+        _cancellationTokenSource?.Dispose();
+        _cancellationTokenSource = null;
+
+        // Show the status label again
+        _statusLabel.IsVisible = true;
+
+        // Re-enable buttons for another run
+        _actionButtons.EnableButtons();
+
+        // Hide progress
+        _progressIndicator.Hide();
+
+        // Update status to show error
+        SetStatus($"✗ Error: {errorMessage}", "Red");
         _actionButtons.OkEnabled = true;
     }
 

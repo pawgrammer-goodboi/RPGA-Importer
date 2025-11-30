@@ -3,11 +3,11 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:components="clr-namespace:RPGA_Import.UI.Components"
-        mc:Ignorable="d" d:DesignWidth="650" d:DesignHeight="380"
+        mc:Ignorable="d" d:DesignWidth="650" d:DesignHeight="420"
         x:Class="RPGA_Import.UI.SequentialPickerWindow"
         Title="RPGA Import - Select Directories"
         Width="650"
-        Height="380"
+        SizeToContent="Height"
         WindowStartupLocation="CenterScreen"
         CanResize="False"
         Background="#2D2D30">
@@ -22,12 +22,12 @@
                                  Label="Output Directory:"
                                  Margin="0,15,0,0"/>
 
-        <!-- Append Tilesets Checkbox -->
-        <CheckBox Name="AppendTilesetsCheckbox"
-                  Content="Append Tilesets"
-                  IsChecked="True"
+        <!-- Debug Mode Checkbox -->
+        <CheckBox Name="DebugModeCheckbox"
+                  Content="Debug Mode (output intermediate files)"
+                  IsChecked="False"
                   Foreground="White"
-                  Margin="0,10,0,0"
+                  Margin="0,5,0,0"
                   HorizontalAlignment="Left"/>
 
         <!-- Status Label -->

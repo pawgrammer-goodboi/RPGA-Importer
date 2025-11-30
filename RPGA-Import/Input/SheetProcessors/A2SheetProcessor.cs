@@ -2,6 +2,7 @@ using SixLabors.ImageSharp;
 using RPGA_Import.UniversalModels;
 using SixLabors.ImageSharp.PixelFormats;
 using RPGA_Import.Input;
+using static RPGA_Import.Common.TileConstants;
 
 namespace RPGA_Import.Input.SheetProcessors;
 
@@ -16,8 +17,8 @@ public class A2SheetProcessor : BaseSheetProcessor
     public override List<AbstractTileType> ExtractTiles(Image<Rgba32> image, int[] flagsArray)
     {
         var tiles = new List<AbstractTileType>();
-        int tilesWide = image.Width / TILE_SIZE;
-        int tilesHigh = image.Height / TILE_SIZE;
+        int tilesWide = image.Width / TileSize;
+        int tilesHigh = image.Height / TileSize;
         int tileTypeIndex = 0;
 
         // Process in 2x3 clusters
@@ -27,10 +28,10 @@ public class A2SheetProcessor : BaseSheetProcessor
             {
                 var tileImage = ExtractImageRegion(
                     image,
-                    col * TILE_SIZE,
-                    row * TILE_SIZE,
-                    2 * TILE_SIZE,
-                    3 * TILE_SIZE
+                    col * TileSize,
+                    row * TileSize,
+                    2 * TileSize,
+                    3 * TileSize
                 );
 
                 var flags = GetFlags(flagsArray, tileTypeIndex);

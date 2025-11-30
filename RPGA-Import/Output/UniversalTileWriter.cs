@@ -1,34 +1,61 @@
 using SixLabors.ImageSharp;
+using RPGA_Import.Common;
 using RPGA_Import.UniversalModels;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
-using RPGA_Import.Input;
-using RPGA_Import.Output;
 
 namespace RPGA_Import.Output;
 
 /// <summary>
-/// Writes universal tile types and their images to output files
+/// Writes universal tile types and their images to output files.
+///
+/// This class works entirely with universal tile types and output slot configuration -
+/// it has no knowledge of input formats (e.g., RPG Maker sheet types).
+/// The caller is responsible for mapping input formats to output slots.
 /// </summary>
 public class UniversalTileWriter
 {
-    private readonly UniversalTileSheetReconstructor _reconstructor = new();
-    private readonly TilesetDetailsGenerator _detailsGenerator = new();
-    private static List<TerraformingTileType>? _a1TerraformingTilesCache = null;
+    private readonly UniversalTileSheetReconstructor _reconstructor;
+    private readonly TilesetDetailsGenerator _detailsGenerator;
+    private readonly ILogger? _logger;
+
+    public UniversalTileWriter(ILogger? logger = null)
+    {
+        _logger = logger;
+        _reconstructor = new UniversalTileSheetReconstructor(logger);
+        _detailsGenerator = new TilesetDetailsGenerator(logger);
+    }
 
     /// <summary>
-    /// Write universal tiles to a directory with metadata and images
-    /// Returns the generated tileset details and tile positions for reconstruction
+    /// Write universal tiles to a directory with metadata and images.
+    /// Returns the generated tileset details, tile positions, and any extracted terraforming tiles.
     /// </summary>
-    public (List<MAR.Game.RPGCore.Models.Maps.TilesetDetails> Details, List<TilePosition> Positions) WriteUniversalTiles(
+    /// <param name="tiles">Universal tiles to write</param>
+    /// <param name="outputDirectory">Directory to write output files</param>
+    /// <param name="tilesetFileName">Base filename for output files</param>
+    /// <param name="slotType">Output slot type determining layout</param>
+    /// <param name="projectOutputDirectory">Project output directory for relative path calculation</param>
+    /// <param name="slotConfig">Optional slot configuration (uses defaults if null)</param>
+    /// <param name="additionalTerraformingTiles">For Terraforming slots: extra tiles from A1 to append</param>
+    /// <param name="debugMode">If true, write intermediate debug files (details JSON, universal.txt)</param>
+    /// <returns>
+    /// - Details: Generated tileset details for the database
+    /// - Positions: Tile positions in the output sheet
+    /// - ExtractedTerraformingTiles: For Animated slots, non-animated terraforming tiles extracted for A2 processing
+    /// </returns>
+    public (List<MAR.Game.RPGCore.Models.Maps.TilesetDetails> Details, List<TilePosition> Positions, List<TerraformingTileType>? ExtractedTerraformingTiles) WriteUniversalTiles(
         List<AbstractTileType> tiles,
         string outputDirectory,
-        string tilesetName,
-        TilesetSheetType sheetType,
-        string projectOutputDirectory)
+        string tilesetFileName,
+        OutputSlotType slotType,
+        string projectOutputDirectory,
+        OutputSlotConfig? slotConfig = null,
+        List<TerraformingTileType>? additionalTerraformingTiles = null,
+        bool debugMode = false)
     {
         List<MAR.Game.RPGCore.Models.Maps.TilesetDetails> generatedDetails = new();
         List<TilePosition> tilePositions = new();
+        List<TerraformingTileType>? extractedTerraformingTiles = null;
 
         // Calculate relative path from Content folder
         string relativePath = GetRelativePathFromContent(outputDirectory, projectOutputDirectory);
@@ -36,16 +63,27 @@ public class UniversalTileWriter
         // Create output directory if it doesn't exist
         Directory.CreateDirectory(outputDirectory);
 
-        // Write metadata file
-        string metadataPath = Path.Combine(outputDirectory, $"{tilesetName}_universal.txt");
-        WriteMetadata(tiles, metadataPath, tilesetName);
+        // Write metadata file only in debug mode
+        if (debugMode)
+        {
+            string metadataPath = Path.Combine(outputDirectory, $"{tilesetFileName}_universal.txt");
+            WriteMetadata(tiles, metadataPath, tilesetFileName);
+        }
 
         // Reconstruct and write the tilesheet
-        (generatedDetails, tilePositions) = WriteReconstructedTilesheet(tiles, outputDirectory, tilesetName, sheetType, relativePath);
+        (generatedDetails, tilePositions, extractedTerraformingTiles) = WriteReconstructedTilesheet(
+            tiles,
+            outputDirectory,
+            tilesetFileName,
+            slotType,
+            relativePath,
+            slotConfig,
+            additionalTerraformingTiles,
+            debugMode);
 
-        Console.WriteLine($"  ✓ Wrote {tiles.Count} universal tiles to {outputDirectory}");
+        _logger?.Log($"  Wrote {tiles.Count} universal tiles to {outputDirectory}");
 
-        return (generatedDetails, tilePositions);
+        return (generatedDetails, tilePositions, extractedTerraformingTiles);
     }
 
     /// <summary>
@@ -65,81 +103,91 @@ public class UniversalTileWriter
     }
 
     /// <summary>
-    /// Reconstruct and write the tilesheet from universal tiles
-    /// Returns the generated tileset details and tile positions
+    /// Reconstruct and write the tilesheet from universal tiles.
+    /// Works entirely with output slot types - no input format knowledge.
     /// </summary>
-    private (List<MAR.Game.RPGCore.Models.Maps.TilesetDetails> Details, List<TilePosition> Positions) WriteReconstructedTilesheet(
+    /// <param name="tiles">Universal tiles to write</param>
+    /// <param name="outputDirectory">Directory to write output files</param>
+    /// <param name="tilesetFileName">Base filename for output files</param>
+    /// <param name="slotType">Output slot type determining layout</param>
+    /// <param name="relativePath">Relative path for Content folder references</param>
+    /// <param name="slotConfig">Optional slot configuration</param>
+    /// <param name="additionalTerraformingTiles">For Terraforming slots: extra tiles from A1 to append</param>
+    /// <param name="debugMode">If true, write intermediate debug files</param>
+    /// <returns>
+    /// - Details: Generated tileset details
+    /// - Positions: Tile positions in output sheet
+    /// - ExtractedTerraformingTiles: For Animated slots, non-animated terraforming tiles extracted for A2
+    /// </returns>
+    private (List<MAR.Game.RPGCore.Models.Maps.TilesetDetails> Details, List<TilePosition> Positions, List<TerraformingTileType>? ExtractedTerraformingTiles) WriteReconstructedTilesheet(
         List<AbstractTileType> tiles,
         string outputDirectory,
-        string tilesetName,
-        TilesetSheetType sheetType,
-        string relativePath)
+        string tilesetFileName,
+        OutputSlotType slotType,
+        string relativePath,
+        OutputSlotConfig? slotConfig,
+        List<TerraformingTileType>? additionalTerraformingTiles,
+        bool debugMode = false)
     {
         List<MAR.Game.RPGCore.Models.Maps.TilesetDetails> tilesetDetails = new();
         List<TilePosition> tilePositions = new();
+        List<TerraformingTileType>? extractedTerraformingTiles = null;
 
         try
         {
-            List<TerraformingTileType>? extractedA1Tiles = null;
-
-            // For A2, use the cached A1 terraforming tiles
-            if (sheetType == TilesetSheetType.A2 && _a1TerraformingTilesCache != null)
-            {
-                extractedA1Tiles = _a1TerraformingTilesCache;
-            }
-
             // Reconstruct the sheet
-            var reconstructedImage = _reconstructor.ReconstructSheet(
+            // For Animated slots: extractedTerraformingTiles will contain non-animated tiles for A2
+            // For Terraforming slots: additionalTerraformingTiles contains tiles from A1 to append
+            var (reconstructedImage, extracted) = _reconstructor.ReconstructSheet(
                 tiles,
-                sheetType,
-                out var newExtractedA1Tiles,
-                extractedA1Tiles);
-
-            // Cache A1 terraforming tiles for A2 sheet
-            if (sheetType == TilesetSheetType.A1 && newExtractedA1Tiles != null)
-            {
-                _a1TerraformingTilesCache = newExtractedA1Tiles;
-            }
+                slotType,
+                slotConfig,
+                additionalTerraformingTiles);
+            extractedTerraformingTiles = extracted;
 
             // Save the reconstructed tilesheet
-            string imageFileName = $"{tilesetName}_reconstructed.png";
+            string imageFileName = $"{tilesetFileName}_reconstructed.png";
             string fullImagePath = Path.Combine(outputDirectory, imageFileName);
             using (var fileStream = File.Create(fullImagePath))
             {
                 reconstructedImage.Save(fileStream, new PngEncoder());
             }
 
-            Console.WriteLine($"  ✓ Wrote reconstructed tilesheet: {fullImagePath}");
+            _logger?.Log($"  Wrote reconstructed tilesheet: {fullImagePath}");
 
             // Construct path relative to Content folder for JSON
             string relativeImagePath = $"{relativePath}/{imageFileName}".Replace(Path.DirectorySeparatorChar, '/');
 
-            // For A2, combine original tiles with A1 terraforming tiles for data generation
+            // For Terraforming slots, combine original tiles with additional tiles for data generation
             var tilesForDataGeneration = tiles;
-            if (sheetType == TilesetSheetType.A2 && extractedA1Tiles != null)
+            if (slotType == OutputSlotType.Terraforming && additionalTerraformingTiles != null)
             {
                 tilesForDataGeneration = new List<AbstractTileType>(tiles);
-                tilesForDataGeneration.AddRange(extractedA1Tiles);
+                tilesForDataGeneration.AddRange(additionalTerraformingTiles);
             }
 
-            // Generate and save tileset details JSON
+            // Generate tileset details (always needed for reconstruction)
             tilesetDetails = _detailsGenerator.GenerateTilesetDetails(
                 tilesForDataGeneration,
-                sheetType,
-                relativeImagePath,  // Use relative path from Content folder
-                tilesetName,
+                slotType,
+                relativeImagePath,
+                tilesetFileName,
+                slotConfig,
                 out tilePositions);
 
-            string jsonPath = Path.Combine(outputDirectory, $"{tilesetName}_details.json");
-            _detailsGenerator.SaveTilesetDetailsToJson(tilesetDetails, tilePositions, jsonPath);
+            // Save details JSON only in debug mode
+            if (debugMode)
+            {
+                string jsonPath = Path.Combine(outputDirectory, $"{tilesetFileName}_details.json");
+                _detailsGenerator.SaveTilesetDetailsToJson(tilesetDetails, tilePositions, jsonPath);
+            }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"  ⚠ Failed to reconstruct tilesheet: {ex.Message}");
-            Console.WriteLine($"     {ex.StackTrace}");
+            _logger?.LogError($"  Failed to reconstruct tilesheet", ex);
         }
 
-        return (tilesetDetails, tilePositions);
+        return (tilesetDetails, tilePositions, extractedTerraformingTiles);
     }
 
     /// <summary>

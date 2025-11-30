@@ -6,9 +6,9 @@ using RPGA_Import.UI;
 namespace RPGA_Import;
 
 /// <summary>
-/// Avalonia application that shows folder picker window
+/// Avalonia application bootstrap - creates the main window
 /// </summary>
-public partial class App : Application
+public partial class AvaloniaApp : Application
 {
     public static string? SelectedFolder { get; private set; }
     public static string? SelectedOutput { get; private set; }
@@ -30,13 +30,11 @@ public partial class App : Application
 
             window.ProcessingRequested += (s, args) =>
             {
-                // Forward the event - Program.cs will handle it
                 ProcessingRequestedHandler?.Invoke(window, args);
             };
 
             window.Closed += (s, e) =>
             {
-                // Get results from window properties
                 SelectedFolder = window.SelectedFolderPath;
                 SelectedOutput = window.SelectedOutputPath;
                 WasConfirmed = window.WasOkClicked;

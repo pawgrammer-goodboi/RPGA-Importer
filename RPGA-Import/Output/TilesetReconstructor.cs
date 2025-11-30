@@ -1,212 +1,198 @@
 using System.Collections.ObjectModel;
 using MAR.Game.RPGCore.Models.Maps;
-using RPGA_Import.Input;
+using RPGA_Import.Common;
 
 namespace RPGA_Import.Output;
 
 /// <summary>
-/// Reconstructs MAR.Game.RPGCore.Models.Maps.Tileset objects from RPG Maker data and generated tileset details
+/// Reconstructs MAR.Game.RPGCore.Models.Maps.Tileset objects from generated tileset details.
+///
+/// This class works entirely with OutputSlotType (output format) and has no knowledge of
+/// input formats (e.g., RPG Maker sheet types). The caller is responsible for mapping
+/// input formats to output slot types before calling this class.
 /// </summary>
 public class TilesetReconstructor
 {
+    private readonly ILogger _logger;
+
+    public TilesetReconstructor(ILogger logger)
+    {
+        _logger = logger;
+    }
+
     /// <summary>
-    /// Reconstruct a complete Tileset object from RPG Maker tileset data and generated details
+    /// Reconstruct a complete Tileset object from tileset name/metadata and generated details.
     /// </summary>
+    /// <param name="tilesetName">Name of the tileset</param>
+    /// <param name="tilesetMetadata">Optional metadata/notes for the tileset</param>
+    /// <param name="generatedDetails">Details keyed by output slot type</param>
     public Tileset ReconstructTileset(
-        TilesetData rpgMakerTileset,
-        Dictionary<TilesetSheetType, List<TilesetDetails>> generatedDetails)
+        string tilesetName,
+        string? tilesetMetadata,
+        Dictionary<OutputSlotType, List<TilesetDetails>> generatedDetails)
     {
         var tileset = new Tileset
         {
-            Name = rpgMakerTileset.Name,
-            Metadata = rpgMakerTileset.Note
+            Name = tilesetName,
+            Metadata = tilesetMetadata
         };
 
-        // Map tileset details to appropriate slots
+        // Map tileset details to appropriate slots based on output slot type
         MapAnimatedSlots(tileset, generatedDetails);
         MapTerraformingSlots(tileset, generatedDetails);
         MapStructureSlots(tileset, generatedDetails);
         MapFlatSlots(tileset, generatedDetails);
 
-        Console.WriteLine($"[Tileset Reconstruction] Created Tileset '{tileset.Name}'");
-        Console.WriteLine($"  Animated: A={tileset.AnimatedSlotA != null}, B={tileset.AnimatedSlotB != null}, C={tileset.AnimatedSlotC != null}");
-        Console.WriteLine($"  Terraforming: A={tileset.TerraformingSlotA != null}, B={tileset.TerraformingSlotB != null}, C={tileset.TerraformingSlotC != null}");
-        Console.WriteLine($"  Structure: A={tileset.StructureSlotA != null}, B={tileset.StructureSlotB != null}, C={tileset.StructureSlotC != null}");
-        Console.WriteLine($"  Flat Slots: {tileset.FlatSlots?.Count ?? 0}");
+        _logger.Log($"[Tileset Reconstruction] Created Tileset '{tileset.Name}'");
+        _logger.Log($"  Animated: A={tileset.AnimatedSlotA != null}, B={tileset.AnimatedSlotB != null}, C={tileset.AnimatedSlotC != null}");
+        _logger.Log($"  Terraforming: A={tileset.TerraformingSlotA != null}, B={tileset.TerraformingSlotB != null}, C={tileset.TerraformingSlotC != null}");
+        _logger.Log($"  Structure: A={tileset.StructureSlotA != null}, B={tileset.StructureSlotB != null}, C={tileset.StructureSlotC != null}");
+        _logger.Log($"  Flat Slots: {tileset.FlatSlots?.Count ?? 0}");
 
         return tileset;
     }
 
     /// <summary>
     /// Map AnimatedTilesetDetails to AnimatedSlotA/B/C
-    /// A1 tilesets go here
     /// </summary>
     private void MapAnimatedSlots(
         Tileset tileset,
-        Dictionary<TilesetSheetType, List<TilesetDetails>> generatedDetails)
+        Dictionary<OutputSlotType, List<TilesetDetails>> generatedDetails)
     {
-        var animatedSlots = new[] { TilesetSheetType.A1 };
+        if (!generatedDetails.TryGetValue(OutputSlotType.Animated, out var details))
+            return;
+
         var slotIndex = 0;
-
-        foreach (var sheetType in animatedSlots)
+        foreach (var detail in details)
         {
-            if (!generatedDetails.TryGetValue(sheetType, out var details))
-                continue;
-
-            foreach (var detail in details)
+            if (detail is AnimatedTilesetDetails animatedDetail)
             {
-                if (detail is AnimatedTilesetDetails animatedDetail)
+                // Set metadata to null (only top-level tileset has metadata)
+                animatedDetail.Metadata = null;
+
+                // Assign to slot
+                switch (slotIndex)
                 {
-                    // Set metadata to null (only top-level tileset has metadata)
-                    animatedDetail.Metadata = null;
-
-                    // Assign to slot
-                    switch (slotIndex)
-                    {
-                        case 0:
-                            tileset.AnimatedSlotA = animatedDetail;
-                            break;
-                        case 1:
-                            tileset.AnimatedSlotB = animatedDetail;
-                            break;
-                        case 2:
-                            tileset.AnimatedSlotC = animatedDetail;
-                            break;
-                    }
-
-                    slotIndex++;
-                    if (slotIndex >= 3) return;
+                    case 0:
+                        tileset.AnimatedSlotA = animatedDetail;
+                        break;
+                    case 1:
+                        tileset.AnimatedSlotB = animatedDetail;
+                        break;
+                    case 2:
+                        tileset.AnimatedSlotC = animatedDetail;
+                        break;
                 }
+
+                slotIndex++;
+                if (slotIndex >= 3) return;
             }
         }
     }
 
     /// <summary>
     /// Map TerraformingTilesetDetails to TerraformingSlotA/B/C
-    /// A2 tilesets go here (A1 also creates terraforming, but it's AnimatedTilesetDetails)
     /// </summary>
     private void MapTerraformingSlots(
         Tileset tileset,
-        Dictionary<TilesetSheetType, List<TilesetDetails>> generatedDetails)
+        Dictionary<OutputSlotType, List<TilesetDetails>> generatedDetails)
     {
-        var terraformingSheets = new[] { TilesetSheetType.A2 };
+        if (!generatedDetails.TryGetValue(OutputSlotType.Terraforming, out var details))
+            return;
+
         var slotIndex = 0;
-
-        foreach (var sheetType in terraformingSheets)
+        foreach (var detail in details)
         {
-            if (!generatedDetails.TryGetValue(sheetType, out var details))
-                continue;
-
-            foreach (var detail in details)
+            if (detail is TerraformingTilesetDetails terraformingDetail)
             {
-                if (detail is TerraformingTilesetDetails terraformingDetail)
+                // Set metadata to null (only top-level tileset has metadata)
+                terraformingDetail.Metadata = null;
+
+                // Assign to slot
+                switch (slotIndex)
                 {
-                    // Set metadata to null (only top-level tileset has metadata)
-                    terraformingDetail.Metadata = null;
-
-                    // Assign to slot
-                    switch (slotIndex)
-                    {
-                        case 0:
-                            tileset.TerraformingSlotA = terraformingDetail;
-                            break;
-                        case 1:
-                            tileset.TerraformingSlotB = terraformingDetail;
-                            break;
-                        case 2:
-                            tileset.TerraformingSlotC = terraformingDetail;
-                            break;
-                    }
-
-                    slotIndex++;
-                    if (slotIndex >= 3) return;
+                    case 0:
+                        tileset.TerraformingSlotA = terraformingDetail;
+                        break;
+                    case 1:
+                        tileset.TerraformingSlotB = terraformingDetail;
+                        break;
+                    case 2:
+                        tileset.TerraformingSlotC = terraformingDetail;
+                        break;
                 }
+
+                slotIndex++;
+                if (slotIndex >= 3) return;
             }
         }
     }
 
     /// <summary>
     /// Map StructureTilesetDetails to StructureSlotA/B/C
-    /// A3 and A4 tilesets go here
     /// </summary>
     private void MapStructureSlots(
         Tileset tileset,
-        Dictionary<TilesetSheetType, List<TilesetDetails>> generatedDetails)
+        Dictionary<OutputSlotType, List<TilesetDetails>> generatedDetails)
     {
-        var structureSheets = new[] { TilesetSheetType.A3, TilesetSheetType.A4 };
+        if (!generatedDetails.TryGetValue(OutputSlotType.Structural, out var details))
+            return;
+
         var slotIndex = 0;
-
-        foreach (var sheetType in structureSheets)
+        foreach (var detail in details)
         {
-            if (!generatedDetails.TryGetValue(sheetType, out var details))
-                continue;
-
-            foreach (var detail in details)
+            if (detail is StructureTilesetDetails structureDetail)
             {
-                if (detail is StructureTilesetDetails structureDetail)
+                // Set metadata to null (only top-level tileset has metadata)
+                structureDetail.Metadata = null;
+
+                // Assign to slot
+                switch (slotIndex)
                 {
-                    // Set metadata to null (only top-level tileset has metadata)
-                    structureDetail.Metadata = null;
-
-                    // Assign to slot
-                    switch (slotIndex)
-                    {
-                        case 0:
-                            tileset.StructureSlotA = structureDetail;
-                            break;
-                        case 1:
-                            tileset.StructureSlotB = structureDetail;
-                            break;
-                        case 2:
-                            tileset.StructureSlotC = structureDetail;
-                            break;
-                    }
-
-                    slotIndex++;
-                    if (slotIndex >= 3) return;
+                    case 0:
+                        tileset.StructureSlotA = structureDetail;
+                        break;
+                    case 1:
+                        tileset.StructureSlotB = structureDetail;
+                        break;
+                    case 2:
+                        tileset.StructureSlotC = structureDetail;
+                        break;
                 }
+
+                slotIndex++;
+                if (slotIndex >= 3) return;
             }
         }
     }
 
     /// <summary>
     /// Map basic TilesetDetails to FlatSlots
-    /// A5, B, C, D, E tilesets go here
     /// </summary>
     private void MapFlatSlots(
         Tileset tileset,
-        Dictionary<TilesetSheetType, List<TilesetDetails>> generatedDetails)
+        Dictionary<OutputSlotType, List<TilesetDetails>> generatedDetails)
     {
-        var flatSheets = new[]
-        {
-            TilesetSheetType.A5,
-            TilesetSheetType.B,
-            TilesetSheetType.C,
-            TilesetSheetType.D,
-            TilesetSheetType.E
-        };
-
         tileset.FlatSlots = new ObservableCollection<TilesetDetails>();
 
-        foreach (var sheetType in flatSheets)
+        if (!generatedDetails.TryGetValue(OutputSlotType.Basic, out var details))
+            return;
+
+        foreach (var detail in details)
         {
-            if (!generatedDetails.TryGetValue(sheetType, out var details))
-                continue;
+            // Set metadata to null (only top-level tileset has metadata)
+            detail.Metadata = null;
 
-            foreach (var detail in details)
-            {
-                // Set metadata to null (only top-level tileset has metadata)
-                detail.Metadata = null;
-
-                // Add to flat slots
-                tileset.FlatSlots.Add(detail);
-            }
+            // Add to flat slots
+            tileset.FlatSlots.Add(detail);
         }
     }
 
     /// <summary>
     /// Serialize a Tileset object to JSON
     /// </summary>
+    /// <param name="tileset">The tileset to serialize</param>
+    /// <param name="outputPath">Path to write the JSON file</param>
     public void SaveTilesetToJson(Tileset tileset, string outputPath)
     {
         var options = new System.Text.Json.JsonSerializerOptions
@@ -218,6 +204,6 @@ public class TilesetReconstructor
         string json = System.Text.Json.JsonSerializer.Serialize(tileset, options);
         File.WriteAllText(outputPath, json);
 
-        Console.WriteLine($"  ✓ Saved Tileset to: {outputPath}");
+        _logger.Log($"  Saved Tileset to: {outputPath}");
     }
 }

@@ -3,6 +3,7 @@ using RPGA_Import.UniversalModels;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 using RPGA_Import.Input;
+using static RPGA_Import.Common.TileConstants;
 
 namespace RPGA_Import.Input.SheetProcessors;
 
@@ -11,7 +12,6 @@ namespace RPGA_Import.Input.SheetProcessors;
 /// </summary>
 public abstract class BaseSheetProcessor : ISheetProcessor
 {
-    protected const int TILE_SIZE = 48;
 
     public abstract TilesetSheetType SheetType { get; }
 
@@ -34,11 +34,29 @@ public abstract class BaseSheetProcessor : ISheetProcessor
     }
 
     /// <summary>
-    /// RPG Maker stores flags for A-type sheets in a specific reordered pattern.
-    /// This array maps logical tile indices to their physical positions in the flags array.
-    /// The pattern is: 0, 4, 1, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15
+    /// RPG Maker A1 tile IDs and flags are ordered differently than the spritesheet layout.
+    /// This array represents the tile ID order: value at index i is the extraction index
+    /// that corresponds to tile ID/flag slot i.
+    /// Pattern: { 0, 4, 1, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15 }
     /// </summary>
-    private static readonly int[] FlagReorderMap = { 0, 4, 1, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15 };
+    private static readonly int[] A1TileIdOrder = { 0, 4, 1, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15 };
+
+    /// <summary>
+    /// Inverted map: A1ExtractionToFlagSlot[extractionIndex] = flagSlot
+    /// Pre-computed for O(1) lookup.
+    /// </summary>
+    private static readonly int[] A1ExtractionToFlagSlot;
+
+    static BaseSheetProcessor()
+    {
+        // Build the inverted map
+        A1ExtractionToFlagSlot = new int[16];
+        for (int slot = 0; slot < A1TileIdOrder.Length; slot++)
+        {
+            int extractionIndex = A1TileIdOrder[slot];
+            A1ExtractionToFlagSlot[extractionIndex] = slot;
+        }
+    }
 
     /// <summary>
     /// Get flags for a specific tile type
@@ -51,17 +69,13 @@ public abstract class BaseSheetProcessor : ISheetProcessor
         int baseIndex = TileFlags.GetBaseIndexForSheet(SheetType);
         int length = GetFlagsLength();
 
-        // For A-type sheets with 48-int chunks, use the reorder map
+        // Only A1 uses the reorder map - it maps extraction order to RPG Maker's flag storage order
+        // A2, A3, A4 use direct tile indices without reordering
         int physicalTileIndex = tileIndex;
-        if (length == 48 && tileIndex < FlagReorderMap.Length)
+        if (SheetType == TilesetSheetType.A1 && tileIndex < A1ExtractionToFlagSlot.Length)
         {
-            // Find where tileIndex appears in the reorder map
-            physicalTileIndex = Array.IndexOf(FlagReorderMap, tileIndex);
-            if (physicalTileIndex == -1)
-            {
-                // tileIndex not found in map, use it directly
-                physicalTileIndex = tileIndex;
-            }
+            // Use inverted map: extraction index → flag slot (A1 only)
+            physicalTileIndex = A1ExtractionToFlagSlot[tileIndex];
         }
 
         int flagIndex = baseIndex + (physicalTileIndex * length);
