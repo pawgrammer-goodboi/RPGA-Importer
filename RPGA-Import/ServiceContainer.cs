@@ -51,6 +51,8 @@ public static class ServiceContainer
 
         // Register processors
         services.AddSingleton<TilesetProcessor>();
+        services.AddSingleton<AudioProcessor>();
+        services.AddSingleton<ParallaxProcessor>();
         services.AddSingleton<MapProcessor>();
         services.AddSingleton<MasterProcessor>();
 

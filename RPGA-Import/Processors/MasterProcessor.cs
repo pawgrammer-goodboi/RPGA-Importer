@@ -8,11 +8,13 @@ namespace RPGA_Import.Processors;
 ///
 /// Data Flow (Conversion Phase):
 /// 1. ProcessTilesets(context) → tilesetResults
-/// 2. ProcessMaps(config, services, tilesetResults) → mapResults
+/// 2. ProcessAudio(config, services) → audioResults
+/// 3. ProcessParallaxes(config, services) → parallaxResults
+/// 4. ProcessMaps(config, services, tilesetResults, audioResults, parallaxResults) → mapResults
 ///
 /// Data Flow (Database Phase):
-/// 3. UpdateTilesets(tilesetResults) → database updated
-/// 4. UpdateMaps(mapResults) → database updated
+/// 5. UpdateTilesets(tilesetResults) → database updated
+/// 6. UpdateMaps(mapResults) → database updated
 ///
 /// Conversion is separated from database writes so all processing completes
 /// before any database modifications occur.
@@ -20,16 +22,22 @@ namespace RPGA_Import.Processors;
 public class MasterProcessor
 {
     private readonly TilesetProcessor _tilesetProcessor;
+    private readonly AudioProcessor _audioProcessor;
+    private readonly ParallaxProcessor _parallaxProcessor;
     private readonly MapProcessor _mapProcessor;
     private readonly RpgaEditor _rpgaEditor;
-    private const double NumberOfSteps = 4;
+    private const double NumberOfSteps = 6;
 
     public MasterProcessor(
         TilesetProcessor tilesetProcessor,
+        AudioProcessor audioProcessor,
+        ParallaxProcessor parallaxProcessor,
         MapProcessor mapProcessor,
         RpgaEditor rpgaEditor)
     {
         _tilesetProcessor = tilesetProcessor;
+        _audioProcessor = audioProcessor;
+        _parallaxProcessor = parallaxProcessor;
         _mapProcessor = mapProcessor;
         _rpgaEditor = rpgaEditor;
     }
@@ -104,14 +112,36 @@ public class MasterProcessor
         services.Progress?.EndStep();
         services.ThrowIfCancellationRequested();
 
-        // Step 2: Process maps
-        // Input: config, services, tilesetResults (for tile ID dictionaries)
+        // Step 2: Process audio
+        // Input: config, services
+        // Output: audioResults (file path mappings for map processing)
+        services.Progress?.BeginStep("Processing audio", 1.0 / NumberOfSteps);
+
+        var audioResults = _audioProcessor.ProcessAudio(context.Config, services);
+        result.AudioResults = audioResults;
+
+        services.Progress?.EndStep();
+        services.ThrowIfCancellationRequested();
+
+        // Step 3: Process parallaxes
+        // Input: config, services
+        // Output: parallaxResults (file path and dimension mappings for map processing)
+        services.Progress?.BeginStep("Processing parallaxes", 1.0 / NumberOfSteps);
+
+        var parallaxResults = _parallaxProcessor.ProcessParallaxes(context.Config, services);
+        result.ParallaxResults = parallaxResults;
+
+        services.Progress?.EndStep();
+        services.ThrowIfCancellationRequested();
+
+        // Step 4: Process maps
+        // Input: config, services, tilesetResults (for tile ID dictionaries), audioResults (for audio paths), parallaxResults (for parallax info)
         // Output: mapResults
         if (tilesetResults.Count > 0)
         {
             services.Progress?.BeginStep("Processing maps", 1.0 / NumberOfSteps);
 
-            var mapResults = _mapProcessor.ProcessMaps(context.Config, services, tilesetResults);
+            var mapResults = _mapProcessor.ProcessMaps(context.Config, services, tilesetResults, audioResults, parallaxResults);
             result.MapResults = mapResults;
 
             services.Progress?.EndStep();
@@ -138,7 +168,7 @@ public class MasterProcessor
 
         services.ThrowIfCancellationRequested();
 
-        // Step 3: Update tileset database
+        // Step 4: Update tileset database
         // Input: tilesetResults
         // Output: database updated (side effect)
         if (result.TilesetResults.Count > 0)
@@ -161,14 +191,14 @@ public class MasterProcessor
 
         services.ThrowIfCancellationRequested();
 
-        // Step 4: Update project with maps
-        // Input: mapResults
+        // Step 5: Update project with maps
+        // Input: mapResults, tilesetResults (for shadow slot info)
         // Output: project updated (side effect)
         if (result.MapResults != null && result.MapResults.Maps.Count > 0)
         {
             services.Progress?.BeginStep("Updating project with maps", 1.0 / NumberOfSteps);
 
-            _rpgaEditor.UpdateMaps(context, result.MapResults, result.MapResults.MapInfos);
+            _rpgaEditor.UpdateMaps(context, result.MapResults, result.MapResults.MapInfos, result.TilesetResults);
 
             services.Progress?.EndStep();
         }
@@ -191,6 +221,16 @@ public class MasterProcessingResult
     /// Results from tileset processing
     /// </summary>
     public List<TilesetProcessingResult> TilesetResults { get; set; } = new();
+
+    /// <summary>
+    /// Results from audio processing
+    /// </summary>
+    public AudioProcessingResult AudioResults { get; set; } = new();
+
+    /// <summary>
+    /// Results from parallax processing
+    /// </summary>
+    public ParallaxProcessingResult ParallaxResults { get; set; } = new();
 
     /// <summary>
     /// Results from map processing (null if skipped)

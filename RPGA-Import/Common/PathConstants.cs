@@ -45,6 +45,11 @@ public static class PathConstants
     /// </summary>
     public const string MapFilenameFormat = "Map{0:D3}.json";
 
+    /// <summary>
+    /// RPG Maker MZ project file name
+    /// </summary>
+    public const string RmmzProjectFilename = "game.rmmzproject";
+
     // =========================================================================
     // RPGA Project Structure
     // =========================================================================
@@ -145,6 +150,12 @@ public static class PathConstants
     /// </summary>
     public static string GetDataPath(string projectDir)
         => Path.Combine(projectDir, RpgMakerDataDir);
+
+    /// <summary>
+    /// Get the path to the game.rmmzproject file within an RPG Maker MZ project
+    /// </summary>
+    public static string GetRmmzProjectFilePath(string projectDir)
+        => Path.Combine(projectDir, RmmzProjectFilename);
 
     /// <summary>
     /// Get the path to a specific map file within an RPG Maker MZ project

@@ -169,6 +169,21 @@ public partial class SequentialPickerWindow : Window
         bool hasInput = !string.IsNullOrEmpty(SelectedFolderPath);
         bool hasOutput = !string.IsNullOrEmpty(SelectedOutputPath);
 
+        // Validate RPG Maker MZ project structure if input directory is selected
+        bool isValidRmmzProject = false;
+        if (hasInput)
+        {
+            var rmmzProjectFile = GetRmmzProjectFilePath(SelectedFolderPath!);
+            isValidRmmzProject = File.Exists(rmmzProjectFile);
+
+            if (!isValidRmmzProject)
+            {
+                SetStatus($"⚠ Input directory is not a valid RPG Maker MZ project!\nMissing: game.rmmzproject file", "Red");
+                _actionButtons.OkEnabled = false;
+                return;
+            }
+        }
+
         // Validate RPGA project structure if output directory is selected
         bool isValidRpgaProject = false;
         if (hasOutput)
@@ -193,7 +208,7 @@ public partial class SequentialPickerWindow : Window
             }
         }
 
-        if (hasInput && hasOutput && isValidRpgaProject)
+        if (hasInput && hasOutput && isValidRmmzProject && isValidRpgaProject)
         {
             SetStatus("✓ All selections complete. Click OK to proceed.\nTilesets.json will be loaded from <input>/data/Tilesets.json", "Green");
             _actionButtons.OkEnabled = true;
@@ -227,6 +242,14 @@ public partial class SequentialPickerWindow : Window
     {
         if (string.IsNullOrEmpty(SelectedFolderPath) || string.IsNullOrEmpty(SelectedOutputPath))
             return;
+
+        // Validate RPG Maker MZ project structure
+        var rmmzProjectFile = GetRmmzProjectFilePath(SelectedFolderPath);
+        if (!File.Exists(rmmzProjectFile))
+        {
+            SetStatus("Error: Input directory is not a valid RPG Maker MZ project!", "Red");
+            return;
+        }
 
         // Validate RPGA project structure
         var contentFolder = GetContentPath(SelectedOutputPath);

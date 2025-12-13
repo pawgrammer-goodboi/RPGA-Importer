@@ -138,8 +138,19 @@ public class ConversionRunner
 
     private ConversionResult? ValidateDirectories(string inputDirectory, string outputDirectory, List<string> logMessages)
     {
+        var rmmzProjectPath = GetRmmzProjectFilePath(inputDirectory);
         var tilesetsJsonPath = GetTilesetsJsonPath(inputDirectory);
         var tilesetsImgPath = GetTilesetsImgPath(inputDirectory);
+
+        if (!File.Exists(rmmzProjectPath))
+        {
+            return new ConversionResult
+            {
+                Success = false,
+                ErrorMessage = $"Input directory is not a valid RPG Maker MZ project. Missing: {rmmzProjectPath}",
+                LogMessages = logMessages
+            };
+        }
 
         if (!File.Exists(tilesetsJsonPath))
         {
@@ -205,6 +216,7 @@ internal class CaptureLogger : ILogger
     public void Log(string message)
     {
         _messages.Add(message);
+        FileLog.Write(message);
         if (_forwardLogger != null)
         {
             _forwardLogger.Log(message);
@@ -217,15 +229,36 @@ internal class CaptureLogger : ILogger
 
     public void LogError(string message, Exception? ex = null)
     {
-        var fullMessage = ex != null ? $"{message}: {ex.Message}" : message;
-        _messages.Add(fullMessage);
-        if (_forwardLogger != null)
+        if (ex != null)
         {
-            _forwardLogger.LogError(message, ex);
+            var chainMessage = $"{message}: {CrashLog.GetExceptionChain(ex)}";
+            _messages.Add(chainMessage);
+
+            // Always write to file log
+            FileLog.WriteException(message, ex);
+
+            if (_forwardLogger != null)
+            {
+                _forwardLogger.LogError(message, ex);
+            }
+            else
+            {
+                Console.WriteLine(chainMessage);
+                CrashLog.Write(message, ex);
+            }
         }
         else
         {
-            Console.WriteLine(fullMessage);
+            _messages.Add(message);
+            FileLog.Write($"ERROR: {message}");
+            if (_forwardLogger != null)
+            {
+                _forwardLogger.LogError(message);
+            }
+            else
+            {
+                Console.WriteLine(message);
+            }
         }
     }
 
@@ -236,6 +269,10 @@ internal class CaptureLogger : ILogger
         _messages.Add(separator);
         _messages.Add(title);
         _messages.Add(separator);
+        FileLog.Write("");
+        FileLog.Write(separator);
+        FileLog.Write(title);
+        FileLog.Write(separator);
         if (_forwardLogger != null)
         {
             _forwardLogger.LogSection(title);
@@ -253,6 +290,7 @@ internal class CaptureLogger : ILogger
     {
         var separator = new string('=', 60);
         _messages.Add(separator);
+        FileLog.Write(separator);
         if (_forwardLogger != null)
         {
             _forwardLogger.LogSectionEnd();

@@ -1,3 +1,5 @@
+using RPGA_Import.UniversalModels;
+
 namespace RPGA_Import.UniversalModels.Maps;
 
 /// <summary>
@@ -37,14 +39,11 @@ public class UniversalMap
     public List<UniversalMapLayer> Layers { get; set; } = new List<UniversalMapLayer>();
 
     /// <summary>
-    /// Shadow data for each tile position (bitflags).
+    /// Shadow data for each tile position.
     /// Index = y * width + x
-    /// Bit 0 = top-left shadow
-    /// Bit 1 = top-right shadow
-    /// Bit 2 = bottom-left shadow
-    /// Bit 3 = bottom-right shadow
+    /// Each entry contains which corners have shadows.
     /// </summary>
-    public List<int> Shadows { get; set; } = new List<int>();
+    public List<UniversalShadow> Shadows { get; set; } = new List<UniversalShadow>();
 
     /// <summary>
     /// Region tags for each tile position.
@@ -61,6 +60,21 @@ public class UniversalMap
     /// Display order in the map tree
     /// </summary>
     public int Order { get; set; }
+
+    /// <summary>
+    /// Background music audio data (null if autoplay disabled or not set)
+    /// </summary>
+    public UniversalAudio? Bgm { get; set; }
+
+    /// <summary>
+    /// Background sound audio data (null if autoplay disabled or not set)
+    /// </summary>
+    public UniversalAudio? Bgs { get; set; }
+
+    /// <summary>
+    /// Parallax data for this map (null if no parallax)
+    /// </summary>
+    public UniversalParallax? Parallax { get; set; }
 
     public UniversalMap()
     {
@@ -84,7 +98,7 @@ public class UniversalMap
         int totalTiles = width * height;
         for (int i = 0; i < totalTiles; i++)
         {
-            Shadows.Add(0);
+            Shadows.Add(new UniversalShadow());
             Regions.Add(0);
         }
     }
@@ -92,10 +106,10 @@ public class UniversalMap
     /// <summary>
     /// Gets the shadow data at the specified position
     /// </summary>
-    public int GetShadow(int x, int y)
+    public UniversalShadow GetShadow(int x, int y)
     {
         if (x < 0 || x >= Width || y < 0 || y >= Height)
-            return 0;
+            return new UniversalShadow();
 
         int index = y * Width + x;
         return Shadows[index];
@@ -104,13 +118,21 @@ public class UniversalMap
     /// <summary>
     /// Sets the shadow data at the specified position
     /// </summary>
-    public void SetShadow(int x, int y, int shadowBits)
+    public void SetShadow(int x, int y, UniversalShadow shadow)
     {
         if (x < 0 || x >= Width || y < 0 || y >= Height)
             return;
 
         int index = y * Width + x;
-        Shadows[index] = shadowBits;
+        Shadows[index] = shadow;
+    }
+
+    /// <summary>
+    /// Sets the shadow data at the specified position from RPG Maker bitflags
+    /// </summary>
+    public void SetShadowFromBits(int x, int y, int shadowBits)
+    {
+        SetShadow(x, y, UniversalShadow.FromRpgMaker(shadowBits));
     }
 
     /// <summary>

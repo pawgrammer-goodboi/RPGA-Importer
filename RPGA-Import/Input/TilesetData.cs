@@ -8,6 +8,9 @@ namespace RPGA_Import.Input;
 /// </summary>
 public class TilesetData
 {
+    [JsonConstructor]
+    public TilesetData() { }
+
     [JsonPropertyName("id")]
     public int Id { get; set; }
 

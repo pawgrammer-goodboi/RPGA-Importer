@@ -8,6 +8,9 @@ namespace RPGA_Import.Input.Maps;
 /// </summary>
 public class RpgMakerMapInfo
 {
+    [JsonConstructor]
+    public RpgMakerMapInfo() { }
+
     [JsonPropertyName("id")]
     public int Id { get; set; }
 

@@ -33,7 +33,8 @@ public class ProjectEditor
     /// <param name="context">Processing context</param>
     /// <param name="mapResults">Results from map processing</param>
     /// <param name="mapInfos">Map hierarchy info from RPG Maker</param>
-    public void UpdateMaps(ProcessingContext context, AllMapsProcessingResult mapResults, List<RpgMakerMapInfo?> mapInfos)
+    /// <param name="shadowSlotIndices">Shadow slot index per output tileset index (optional)</param>
+    public void UpdateMaps(ProcessingContext context, AllMapsProcessingResult mapResults, List<RpgMakerMapInfo?> mapInfos, Dictionary<int, int>? shadowSlotIndices = null)
     {
 
         try
@@ -75,10 +76,20 @@ public class ProjectEditor
             {
                 context.ThrowIfCancellationRequested();
 
+                // Determine shadow slot index for this map's tileset
+                int? shadowSlotIndex = null;
+                if (shadowSlotIndices != null &&
+                    mapResults.TilesetIdToOutputIndex.TryGetValue(mapResult.SourceTilesetId, out var outputTilesetIndex) &&
+                    shadowSlotIndices.TryGetValue(outputTilesetIndex, out var slotIndex))
+                {
+                    shadowSlotIndex = slotIndex;
+                }
+
                 // Reconstruct the RPGA map
                 var rpgaMap = _mapReconstructor.ReconstructMap(
                     mapResult.UniversalMap,
-                    mapResults.TilesetIdToOutputIndex);
+                    mapResults.TilesetIdToOutputIndex,
+                    shadowSlotIndex);
 
                 // Save the map file
                 SaveMapFile(context, rpgaMap, mapId);
@@ -103,6 +114,14 @@ public class ProjectEditor
             _logger.Log($"Set {mapHierarchy.Count} root map(s) in hierarchy.");
 
             context.ThrowIfCancellationRequested();
+
+            // Update RenderParallaxLayers setting if any map has a visible parallax
+            if (mapResults.HasVisibleParallax)
+            {
+                project.Settings ??= new Dictionary<string, string>();
+                project.Settings["RenderParallaxLayers"] = "true";
+                _logger.Log("Enabled RenderParallaxLayers setting.");
+            }
 
             // Save the project file
             _logger.Log($"\nSaving project to: {projectPath}");

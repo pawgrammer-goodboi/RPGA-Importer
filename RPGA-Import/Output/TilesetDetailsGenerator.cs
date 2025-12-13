@@ -85,9 +85,6 @@ public class TilesetDetailsGenerator
             UnitHeight = 1.0f
         };
 
-        // Set Name property (JsonIgnore but needed for initialization)
-        typeof(TilesetDetails).GetProperty("Name")!.SetValue(animatedDetails, tilesetName);
-
         // Filter to only animated tiles (exclude non-animated terraforming tiles)
         var animatedTiles = new List<AbstractTileType>();
 

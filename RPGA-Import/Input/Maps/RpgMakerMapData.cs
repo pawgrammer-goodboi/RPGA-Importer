@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using RPGA_Import.Input;
 
 namespace RPGA_Import.Input.Maps;
 
@@ -8,11 +9,26 @@ namespace RPGA_Import.Input.Maps;
 /// </summary>
 public class RpgMakerMapData
 {
+    [JsonConstructor]
+    public RpgMakerMapData() { }
+
     [JsonPropertyName("autoplayBgm")]
     public bool AutoplayBgm { get; set; }
 
     [JsonPropertyName("autoplayBgs")]
     public bool AutoplayBgs { get; set; }
+
+    /// <summary>
+    /// Background music settings for this map
+    /// </summary>
+    [JsonPropertyName("bgm")]
+    public RpgMakerAudioFile? Bgm { get; set; }
+
+    /// <summary>
+    /// Background sound settings for this map
+    /// </summary>
+    [JsonPropertyName("bgs")]
+    public RpgMakerAudioFile? Bgs { get; set; }
 
     [JsonPropertyName("battleback1Name")]
     public string? Battleback1Name { get; set; }

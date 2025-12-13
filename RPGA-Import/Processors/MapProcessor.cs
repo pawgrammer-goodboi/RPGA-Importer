@@ -26,11 +26,15 @@ public class MapProcessor
     /// <param name="config">Processing configuration</param>
     /// <param name="services">Processing services (logger, progress, etc.)</param>
     /// <param name="tilesetResults">Results from tileset processing (for tile ID dictionaries)</param>
+    /// <param name="audioResult">Results from audio processing (for audio file paths)</param>
+    /// <param name="parallaxResult">Results from parallax processing (for parallax file paths and dimensions)</param>
     /// <returns>All processed maps</returns>
     public AllMapsProcessingResult ProcessMaps(
         ProcessingConfig config,
         ProcessingServices services,
-        List<TilesetProcessingResult> tilesetResults)
+        List<TilesetProcessingResult> tilesetResults,
+        AudioProcessingResult? audioResult = null,
+        ParallaxProcessingResult? parallaxResult = null)
     {
         var result = new AllMapsProcessingResult();
 
@@ -91,7 +95,9 @@ public class MapProcessor
                         mapId,
                         filePath,
                         mapInfos,
-                        tilesetDictionaries
+                        tilesetDictionaries,
+                        audioResult,
+                        parallaxResult
                     );
 
                     result.Maps[mapId] = mapResult;
@@ -186,7 +192,9 @@ public class MapProcessor
         int mapId,
         string filePath,
         Dictionary<int, RpgMakerMapInfo> mapInfos,
-        Dictionary<int, Dictionary<int, ResolvedTile>> tilesetDictionaries)
+        Dictionary<int, Dictionary<int, ResolvedTile>> tilesetDictionaries,
+        AudioProcessingResult? audioResult,
+        ParallaxProcessingResult? parallaxResult)
     {
         // Load map data
         var mapData = _mapDataLoader.LoadMap(filePath);
@@ -223,6 +231,12 @@ public class MapProcessor
             Order = order
         };
 
+        // Process audio data
+        ProcessAudioData(mapData, universalMap, audioResult);
+
+        // Process parallax data
+        ProcessParallaxData(mapData, universalMap, parallaxResult);
+
         // Process tile layers
         ProcessTileLayers(mapData, universalMap, resolver);
 
@@ -230,6 +244,87 @@ public class MapProcessor
         ProcessShadowAndRegionData(mapData, universalMap);
 
         return new MapProcessingResult(universalMap, mapId, mapName, tilesetId);
+    }
+
+    /// <summary>
+    /// Process audio data (BGM and BGS) for the map
+    /// </summary>
+    private void ProcessAudioData(
+        RpgMakerMapData mapData,
+        UniversalMap universalMap,
+        AudioProcessingResult? audioResult)
+    {
+        // Process BGM if autoplay is enabled and audio data is valid
+        if (mapData.AutoplayBgm && mapData.Bgm?.IsValid == true)
+        {
+            string? filePath = audioResult?.GetAudioPath("bgm", mapData.Bgm.Name);
+            if (filePath != null)
+            {
+                universalMap.Bgm = UniversalAudio.FromRpgMaker(
+                    mapData.Bgm.Name,
+                    filePath,
+                    mapData.Bgm.Volume,
+                    mapData.Bgm.Pitch,
+                    mapData.Bgm.Pan);
+            }
+            else
+            {
+                _logger.Log($"    Warning: BGM '{mapData.Bgm.Name}' not found in processed audio");
+            }
+        }
+
+        // Process BGS if autoplay is enabled and audio data is valid
+        if (mapData.AutoplayBgs && mapData.Bgs?.IsValid == true)
+        {
+            string? filePath = audioResult?.GetAudioPath("bgs", mapData.Bgs.Name);
+            if (filePath != null)
+            {
+                universalMap.Bgs = UniversalAudio.FromRpgMaker(
+                    mapData.Bgs.Name,
+                    filePath,
+                    mapData.Bgs.Volume,
+                    mapData.Bgs.Pitch,
+                    mapData.Bgs.Pan);
+            }
+            else
+            {
+                _logger.Log($"    Warning: BGS '{mapData.Bgs.Name}' not found in processed audio");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Process parallax data for the map
+    /// </summary>
+    private void ProcessParallaxData(
+        RpgMakerMapData mapData,
+        UniversalMap universalMap,
+        ParallaxProcessingResult? parallaxResult)
+    {
+        // Skip if no parallax name is set
+        if (string.IsNullOrEmpty(mapData.ParallaxName))
+        {
+            return;
+        }
+
+        // Look up the parallax info
+        var parallaxInfo = parallaxResult?.GetParallaxInfo(mapData.ParallaxName);
+        if (parallaxInfo == null)
+        {
+            _logger.Log($"    Warning: Parallax '{mapData.ParallaxName}' not found in processed parallaxes");
+            return;
+        }
+
+        // Create the universal parallax data
+        universalMap.Parallax = UniversalParallax.FromRpgMaker(
+            mapData.ParallaxName,
+            mapData.ParallaxLoopX,
+            mapData.ParallaxLoopY,
+            mapData.ParallaxSx,
+            mapData.ParallaxSy,
+            mapData.ParallaxShow,
+            parallaxInfo.Width,
+            parallaxInfo.Height);
     }
 
     /// <summary>
@@ -270,9 +365,16 @@ public class MapProcessor
         {
             for (int x = 0; x < mapData.Width; x++)
             {
-                // Shadow data
-                int shadow = mapData.GetShadow(x, y);
-                universalMap.SetShadow(x, y, shadow);
+                // Shadow data - convert from RPG Maker bitflags to UniversalShadow
+                int shadowBits = mapData.GetShadow(x, y);
+                universalMap.SetShadowFromBits(x, y, shadowBits);
+
+                // Log shadow mapping for debugging
+                if (shadowBits != 0)
+                {
+                    var shadow = universalMap.GetShadow(x, y);
+                    _logger.Log($"    Shadow at ({x},{y}): bits={shadowBits} (0b{Convert.ToString(shadowBits, 2).PadLeft(4, '0')}) -> {shadow}");
+                }
 
                 // Region data
                 int region = mapData.GetRegion(x, y);

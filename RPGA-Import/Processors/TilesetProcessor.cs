@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using MAR.Game.RPGCore.Models.Maps;
 using RPGA_Import.Common;
 using RPGA_Import.Input;
 using RPGA_Import.Output;
@@ -34,6 +36,21 @@ public class TilesetProcessor
     private readonly TilesetResultBuilder _resultBuilder;
     private readonly OutputSlotMappingRegistry _outputSlotMappingRegistry;
 
+    /// <summary>
+    /// The source filename for the shadow spritesheet (relative to executable's parent directory)
+    /// </summary>
+    private const string ShadowSourceFilename = "shadows.png";
+
+    /// <summary>
+    /// The relative path within Assets folder
+    /// </summary>
+    private const string AssetsFolder = "Assets";
+
+    /// <summary>
+    /// The output path for shadow spritesheets (relative to Content folder)
+    /// </summary>
+    public const string ShadowOutputPath = "Tiles/RMMZ/shadows.png";
+
     public TilesetProcessor(
         ILogger logger,
         RpgMakerUniversalExtractor universalExtractor,
@@ -50,6 +67,7 @@ public class TilesetProcessor
 
     /// <summary>
     /// Process all tilesets using RPG Architect Importer's export functionality.
+    /// Also copies the shadow spritesheet and adds shadow slots to each tileset.
     /// </summary>
     /// <param name="context">Processing context with config and services</param>
     /// <returns>List of TilesetProcessingResult containing files and database data</returns>
@@ -77,6 +95,9 @@ public class TilesetProcessor
 
             _logger.LogSection("PROCESSING TILESETS");
 
+            // Process shadow spritesheet first (copies file if available)
+            string? shadowFilePath = ProcessShadowSpritesheet(config, services);
+
             var results = new List<TilesetProcessingResult>();
             string inputTilesetDir = _dataLoader.ValidateTilesetImagesDirectory(config.InputDirectory);
 
@@ -100,6 +121,12 @@ public class TilesetProcessor
 
                 if (result != null)
                 {
+                    // Add shadow slot if shadow spritesheet is available
+                    if (!string.IsNullOrEmpty(shadowFilePath))
+                    {
+                        result.ShadowSlotIndex = AddShadowSlotToTileset(result.ReconstructedTileset, shadowFilePath);
+                    }
+
                     results.Add(result);
                 }
             }
@@ -319,5 +346,109 @@ public class TilesetProcessor
                 state.ErrorCount++;
             }
         }
+    }
+
+    /// <summary>
+    /// Process the shadow spritesheet - copy from Assets to output.
+    /// </summary>
+    /// <param name="config">Processing configuration</param>
+    /// <param name="services">Processing services</param>
+    /// <returns>Output path for shadow spritesheet (relative to Content), or null if not found</returns>
+    private string? ProcessShadowSpritesheet(ProcessingConfig config, ProcessingServices services)
+    {
+        try
+        {
+            // Find the shadow source file
+            string? sourcePath = FindShadowSourceFile();
+
+            if (sourcePath == null)
+            {
+                _logger.Log("Shadow spritesheet not found - shadows will not be rendered.");
+                _logger.Log("  Expected location: ../Assets/shadows.png (relative to executable)");
+                return null;
+            }
+
+            _logger.Log($"Found shadow spritesheet: {sourcePath}");
+
+            services.ThrowIfCancellationRequested();
+
+            // Create output directory
+            string outputDir = Path.Combine(config.OutputDirectory, "Content", "Tiles", "RMMZ");
+            if (!Directory.Exists(outputDir))
+            {
+                Directory.CreateDirectory(outputDir);
+                _logger.Log($"  Created directory: {outputDir}");
+            }
+
+            // Copy the shadow file
+            string outputPath = Path.Combine(config.OutputDirectory, "Content", ShadowOutputPath);
+            File.Copy(sourcePath, outputPath, overwrite: true);
+            services.State.TrackFile(outputPath);
+
+            _logger.Log($"Copied shadow spritesheet to: Content/{ShadowOutputPath}");
+
+            return ShadowOutputPath;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Error processing shadow spritesheet", ex);
+            // Don't throw - shadows are optional, we can continue without them
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Find the shadow source file at ../Assets/shadows.png relative to executable.
+    /// </summary>
+    private static string? FindShadowSourceFile()
+    {
+        var exeDir = Path.GetDirectoryName(Environment.ProcessPath);
+        if (string.IsNullOrEmpty(exeDir))
+            return null;
+
+        var path = Path.Combine(exeDir, "..", AssetsFolder, ShadowSourceFilename);
+        return File.Exists(path) ? Path.GetFullPath(path) : null;
+    }
+
+    /// <summary>
+    /// Adds a shadow slot to the tileset's FlatSlots.
+    /// </summary>
+    /// <param name="tileset">The tileset to add the shadow slot to</param>
+    /// <param name="shadowFilePath">Path to the shadow spritesheet (relative to Content folder)</param>
+    /// <returns>The slot index of the shadow slot (for use in map reconstruction)</returns>
+    private int AddShadowSlotToTileset(Tileset tileset, string shadowFilePath)
+    {
+        if (tileset.FlatSlots == null)
+        {
+            tileset.FlatSlots = new ObservableCollection<TilesetDetails>();
+        }
+
+        // Create the shadow tileset details
+        // Shadow spritesheet is a simple grid of 24x24 corner tiles
+        var shadowDetails = new TilesetDetails
+        {
+            ImageSource = shadowFilePath,
+            IsTerraforming = false,
+            UnitHeight = 1.0f,
+            Metadata = null
+        };
+
+        tileset.FlatSlots.Add(shadowDetails);
+
+        // Calculate slot index:
+        // 0-2: Animated slots (A, B, C)
+        // 3-5: Terraforming slots (A, B, C)
+        // 6-8: Structure slots (A, B, C)
+        // 9+: Flat slots
+        int flatSlotIndex = tileset.FlatSlots.Count - 1;
+        int totalSlotIndex = 9 + flatSlotIndex;
+
+        _logger.Log($"  Added shadow slot at index {totalSlotIndex} (FlatSlots[{flatSlotIndex}])");
+
+        return totalSlotIndex;
     }
 }

@@ -8,6 +8,9 @@ namespace RPGA_Import.UI;
 /// </summary>
 public class AppSettings
 {
+    [System.Text.Json.Serialization.JsonConstructor]
+    public AppSettings() { }
+
     private static readonly string SettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "RPGAImport",

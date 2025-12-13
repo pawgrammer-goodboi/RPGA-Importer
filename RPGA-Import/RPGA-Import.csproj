@@ -6,7 +6,17 @@
         <RootNamespace>RPGA_Import</RootNamespace>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <!-- Preserve JSON reflection-based serialization when trimming -->
+        <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+        <!-- Use partial trimming to be less aggressive -->
+        <TrimMode>partial</TrimMode>
     </PropertyGroup>
+
+    <!-- Prevent trimming of assemblies that use reflection -->
+    <ItemGroup>
+        <TrimmerRootAssembly Include="System.Text.Json" />
+        <TrimmerRootAssembly Include="RPGA-Import" />
+    </ItemGroup>
 
     <ItemGroup>
       <PackageReference Include="Avalonia" Version="11.3.9" />
@@ -31,5 +41,21 @@
         <HintPath>/home/jonathan/.local/share/Steam/steamapps/common/RPG Architect/MAR.Game.Editors.Shared.dll</HintPath>
       </Reference>
     </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="bin\" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <Assets Include="Assets\**\*" />
+    </ItemGroup>
+
+    <Target Name="CopyAssets" AfterTargets="Build">
+      <Copy SourceFiles="@(Assets)"
+            DestinationFiles="@(Assets->'$(OutDir)..\Assets\%(RecursiveDir)%(Filename)%(Extension)')"
+            SkipUnchangedFiles="true" />
+    </Target>
+
+    <!-- Assets are copied by publish.sh to Release/Assets/ (shared by all platforms) -->
 
 </Project>

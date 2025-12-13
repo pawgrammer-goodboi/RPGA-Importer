@@ -102,6 +102,12 @@ public class TilesetProcessingResult
     /// </summary>
     public int SourceTilesetId { get; set; }
 
+    /// <summary>
+    /// Shadow slot index for this tileset (null if no shadow slot).
+    /// This is the RPGA slot index (0-2=Animated, 3-5=Terraforming, 6-8=Structural, 9+=Flat).
+    /// </summary>
+    public int? ShadowSlotIndex { get; set; }
+
     public TilesetProcessingResult(
         Tileset reconstructedTileset,
         string outputFolderPath,

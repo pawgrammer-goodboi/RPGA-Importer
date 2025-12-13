@@ -72,4 +72,9 @@ public class AllMapsProcessingResult
     /// Total number of tiles across all maps
     /// </summary>
     public int TotalTiles => Maps.Values.Sum(m => m.UniversalMap.TotalNonEmptyTiles());
+
+    /// <summary>
+    /// Whether any map has a parallax that should be shown in editor
+    /// </summary>
+    public bool HasVisibleParallax => Maps.Values.Any(m => m.UniversalMap.Parallax?.ShowInEditor == true);
 }

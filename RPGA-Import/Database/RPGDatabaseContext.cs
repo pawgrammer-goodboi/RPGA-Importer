@@ -13,18 +13,12 @@ namespace RPGA_Import.Database;
 public class RPGDatabaseContext
 {
     private readonly string _databasePath;
-    private static bool _typesInitialized = false;
 
     public RPGDatabaseContext(string projectDirectory)
     {
+        // Note: JSON type initialization is handled by ServiceContainer.InitializeJsonTypes()
+        // which is called before any serialization operations.
         _databasePath = Path.Combine(projectDirectory, "Content", "Database.json");
-
-        // Initialize JSON type registry once
-        if (!_typesInitialized)
-        {
-            JsonExtensions.PrepareTypes();
-            _typesInitialized = true;
-        }
     }
 
     /// <summary>
