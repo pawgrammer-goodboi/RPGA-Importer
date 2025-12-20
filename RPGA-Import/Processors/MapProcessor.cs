@@ -1,6 +1,7 @@
 using RPGA_Import.Common;
 using RPGA_Import.Input.Maps;
 using RPGA_Import.UniversalModels;
+using RPGA_Import.UniversalModels.Entities;
 using RPGA_Import.UniversalModels.Maps;
 
 namespace RPGA_Import.Processors;
@@ -28,13 +29,17 @@ public class MapProcessor
     /// <param name="tilesetResults">Results from tileset processing (for tile ID dictionaries)</param>
     /// <param name="audioResult">Results from audio processing (for audio file paths)</param>
     /// <param name="parallaxResult">Results from parallax processing (for parallax file paths and dimensions)</param>
+    /// <param name="characterResult">Results from character processing (for sprite paths)</param>
+    /// <param name="portraitResult">Results from portrait processing (for face image paths)</param>
     /// <returns>All processed maps</returns>
     public AllMapsProcessingResult ProcessMaps(
         ProcessingConfig config,
         ProcessingServices services,
         List<TilesetProcessingResult> tilesetResults,
         AudioProcessingResult? audioResult = null,
-        ParallaxProcessingResult? parallaxResult = null)
+        ParallaxProcessingResult? parallaxResult = null,
+        CharacterProcessingResult? characterResult = null,
+        PortraitProcessingResult? portraitResult = null)
     {
         var result = new AllMapsProcessingResult();
 
@@ -54,6 +59,9 @@ public class MapProcessor
             // Build mapping from source tileset IDs to output indices
             // Empty tilesets are skipped, so we need to compact the indices
             result.TilesetIdToOutputIndex = BuildTilesetIdMapping(tilesetResults);
+
+            // Store portrait results for use during reconstruction
+            result.PortraitResults = portraitResult;
 
             services.ThrowIfCancellationRequested();
 
@@ -97,7 +105,8 @@ public class MapProcessor
                         mapInfos,
                         tilesetDictionaries,
                         audioResult,
-                        parallaxResult
+                        parallaxResult,
+                        characterResult
                     );
 
                     result.Maps[mapId] = mapResult;
@@ -194,7 +203,8 @@ public class MapProcessor
         Dictionary<int, RpgMakerMapInfo> mapInfos,
         Dictionary<int, Dictionary<int, ResolvedTile>> tilesetDictionaries,
         AudioProcessingResult? audioResult,
-        ParallaxProcessingResult? parallaxResult)
+        ParallaxProcessingResult? parallaxResult,
+        CharacterProcessingResult? characterResult)
     {
         // Load map data
         var mapData = _mapDataLoader.LoadMap(filePath);
@@ -242,6 +252,9 @@ public class MapProcessor
 
         // Process shadow and region data
         ProcessShadowAndRegionData(mapData, universalMap);
+
+        // Process entities (events)
+        ProcessEntities(mapData, universalMap, tileIdDictionary, characterResult);
 
         return new MapProcessingResult(universalMap, mapId, mapName, tilesetId);
     }
@@ -380,6 +393,90 @@ public class MapProcessor
                 int region = mapData.GetRegion(x, y);
                 universalMap.SetRegion(x, y, region);
             }
+        }
+    }
+
+    /// <summary>
+    /// Process entities (events) from the map
+    /// </summary>
+    private void ProcessEntities(
+        RpgMakerMapData mapData,
+        UniversalMap universalMap,
+        Dictionary<int, ResolvedTile> tileIdDictionary,
+        CharacterProcessingResult? characterResult)
+    {
+        if (mapData.Events == null || mapData.Events.Count == 0)
+        {
+            return;
+        }
+
+        // Create tile location lookup function for tile-based sprites
+        (int pixelX, int pixelY, string spritesheetPath)? GetTileLocation(int tileId)
+        {
+            if (!tileIdDictionary.TryGetValue(tileId, out var resolvedTile))
+                return null;
+
+            const int tileSize = 48;
+            return (
+                resolvedTile.BaseTileColumn * tileSize,
+                resolvedTile.BaseTileRow * tileSize,
+                resolvedTile.SpritesheetPath
+            );
+        }
+
+        foreach (var evt in mapData.Events)
+        {
+            // Skip null entries (RPG Maker events array is 1-indexed with nulls)
+            if (evt == null) continue;
+
+            var entity = new UniversalEntity
+            {
+                SourceEventId = evt.Id,
+                Name = evt.Name,
+                X = evt.X,
+                Y = evt.Y,
+                Note = evt.Note
+            };
+
+            // Convert pages to scripts with sprite models and commands
+            if (evt.Pages != null)
+            {
+                for (int i = 0; i < evt.Pages.Count; i++)
+                {
+                    var page = evt.Pages[i];
+                    var image = page?.Image;
+
+                    // Create sprite model from page image data
+                    var spriteModel = image != null
+                        ? UniversalSpriteModelFactory.Create(
+                            image.TileId,
+                            image.CharacterName,
+                            image.CharacterIndex,
+                            image.Direction,
+                            image.Pattern,
+                            characterResult,
+                            GetTileLocation)
+                        : null;
+
+                    // Parse event commands
+                    var commands = RpgMakerCommandParser.Parse(page?.List);
+
+                    entity.Scripts.Add(new UniversalEntityScript
+                    {
+                        PageIndex = i,
+                        SourcePage = page,
+                        SpriteModel = spriteModel,
+                        Commands = commands
+                    });
+                }
+            }
+
+            universalMap.Entities.Add(entity);
+        }
+
+        if (universalMap.Entities.Count > 0)
+        {
+            _logger.Log($"    Processed {universalMap.Entities.Count} entities");
         }
     }
 }

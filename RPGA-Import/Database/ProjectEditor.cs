@@ -34,7 +34,10 @@ public class ProjectEditor
     /// <param name="mapResults">Results from map processing</param>
     /// <param name="mapInfos">Map hierarchy info from RPG Maker</param>
     /// <param name="shadowSlotIndices">Shadow slot index per output tileset index (optional)</param>
-    public void UpdateMaps(ProcessingContext context, AllMapsProcessingResult mapResults, List<RpgMakerMapInfo?> mapInfos, Dictionary<int, int>? shadowSlotIndices = null)
+    /// <param name="messageUserInterfaceId">The ID of the Message UserInterface for message commands</param>
+    /// <param name="textColorPalette">Color palette for text code conversion</param>
+    /// <param name="currencyUnit">Currency unit string for text code conversion</param>
+    public void UpdateMaps(ProcessingContext context, AllMapsProcessingResult mapResults, List<RpgMakerMapInfo?> mapInfos, Dictionary<int, int>? shadowSlotIndices = null, Guid messageUserInterfaceId = default, string[]? textColorPalette = null, string? currencyUnit = null)
     {
 
         try
@@ -89,7 +92,11 @@ public class ProjectEditor
                 var rpgaMap = _mapReconstructor.ReconstructMap(
                     mapResult.UniversalMap,
                     mapResults.TilesetIdToOutputIndex,
-                    shadowSlotIndex);
+                    shadowSlotIndex,
+                    messageUserInterfaceId,
+                    mapResults.PortraitResults,
+                    textColorPalette,
+                    currencyUnit);
 
                 // Save the map file
                 SaveMapFile(context, rpgaMap, mapId);

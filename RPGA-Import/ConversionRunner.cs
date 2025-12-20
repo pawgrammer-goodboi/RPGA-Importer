@@ -29,6 +29,8 @@ public class ConversionRunner
     /// <param name="inputDirectory">Path to RPG Maker MZ project (containing data/Tilesets.json and img/tilesets/)</param>
     /// <param name="outputDirectory">Path to RPGA project (containing Content/ and RPG.project)</param>
     /// <param name="debugMode">If true, output intermediate debug files</param>
+    /// <param name="gameResolutionWidth">Target game resolution width (default 816)</param>
+    /// <param name="gameResolutionHeight">Target game resolution height (default 624)</param>
     /// <param name="logger">Optional logger for output messages</param>
     /// <param name="progressReporter">Optional progress reporter for UI updates</param>
     /// <param name="transformationState">Optional state tracker for cleanup on failure</param>
@@ -38,6 +40,8 @@ public class ConversionRunner
         string inputDirectory,
         string outputDirectory,
         bool debugMode = false,
+        int gameResolutionWidth = 816,
+        int gameResolutionHeight = 624,
         ILogger? logger = null,
         ProgressReporter? progressReporter = null,
         TransformationState? transformationState = null,
@@ -65,13 +69,16 @@ public class ConversionRunner
             captureLogger.Log($"Input directory: {inputDirectory}");
             captureLogger.Log($"Output directory: {outputDirectory}");
             captureLogger.Log($"Debug mode: {debugMode}");
+            captureLogger.Log($"Game resolution: {gameResolutionWidth}x{gameResolutionHeight}");
 
             // Create processing context with all shared state
             var config = new ProcessingConfig
             {
                 InputDirectory = inputDirectory,
                 OutputDirectory = outputDirectory,
-                DebugMode = debugMode
+                DebugMode = debugMode,
+                GameResolutionWidth = gameResolutionWidth,
+                GameResolutionHeight = gameResolutionHeight
             };
 
             var services = new ProcessingServices

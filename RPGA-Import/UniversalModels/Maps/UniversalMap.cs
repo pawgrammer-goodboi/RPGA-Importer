@@ -1,4 +1,5 @@
 using RPGA_Import.UniversalModels;
+using RPGA_Import.UniversalModels.Entities;
 
 namespace RPGA_Import.UniversalModels.Maps;
 
@@ -75,6 +76,11 @@ public class UniversalMap
     /// Parallax data for this map (null if no parallax)
     /// </summary>
     public UniversalParallax? Parallax { get; set; }
+
+    /// <summary>
+    /// Entities on this map (converted from RPG Maker events)
+    /// </summary>
+    public List<UniversalEntity> Entities { get; set; } = new();
 
     public UniversalMap()
     {

@@ -17,6 +17,8 @@ public class ProcessingRequestedEventArgs : EventArgs
     public string InputDirectory { get; set; } = string.Empty;
     public string OutputDirectory { get; set; } = string.Empty;
     public bool DebugMode { get; set; } = false;
+    public int GameResolutionWidth { get; set; } = 816;
+    public int GameResolutionHeight { get; set; } = 624;
     public CancellationToken CancellationToken { get; set; }
 }
 
@@ -31,6 +33,8 @@ public partial class SequentialPickerWindow : Window
 
     private readonly FolderPicker _inputPicker;
     private readonly FolderPicker _outputPicker;
+    private readonly TextBox _resolutionWidthInput;
+    private readonly TextBox _resolutionHeightInput;
     private readonly CheckBox _debugModeCheckbox;
     private readonly TextBlock _statusLabel;
     private readonly OkCancelButtons _actionButtons;
@@ -59,6 +63,10 @@ public partial class SequentialPickerWindow : Window
             ?? throw new InvalidOperationException("InputPicker not found");
         _outputPicker = this.FindControl<FolderPicker>("OutputPicker")
             ?? throw new InvalidOperationException("OutputPicker not found");
+        _resolutionWidthInput = this.FindControl<TextBox>("ResolutionWidthInput")
+            ?? throw new InvalidOperationException("ResolutionWidthInput not found");
+        _resolutionHeightInput = this.FindControl<TextBox>("ResolutionHeightInput")
+            ?? throw new InvalidOperationException("ResolutionHeightInput not found");
         _debugModeCheckbox = this.FindControl<CheckBox>("DebugModeCheckbox")
             ?? throw new InvalidOperationException("DebugModeCheckbox not found");
         _statusLabel = this.FindControl<TextBlock>("StatusLabel")
@@ -110,6 +118,10 @@ public partial class SequentialPickerWindow : Window
             SelectedOutputPath = _settings.LastOutputDirectory;
             _outputPicker.SelectedPath = SelectedOutputPath;
         }
+
+        // Load resolution settings
+        _resolutionWidthInput.Text = _settings.GameResolutionWidth.ToString();
+        _resolutionHeightInput.Text = _settings.GameResolutionHeight.ToString();
 
         UpdateStatus();
     }
@@ -261,9 +273,24 @@ public partial class SequentialPickerWindow : Window
             return;
         }
 
+        // Validate resolution inputs
+        if (!int.TryParse(_resolutionWidthInput.Text, out int resolutionWidth) || resolutionWidth <= 0)
+        {
+            SetStatus("Error: Resolution width must be a number greater than 0!", "Red");
+            return;
+        }
+
+        if (!int.TryParse(_resolutionHeightInput.Text, out int resolutionHeight) || resolutionHeight <= 0)
+        {
+            SetStatus("Error: Resolution height must be a number greater than 0!", "Red");
+            return;
+        }
+
         // Save settings
         _settings.LastInputDirectory = SelectedFolderPath;
         _settings.LastOutputDirectory = SelectedOutputPath;
+        _settings.GameResolutionWidth = resolutionWidth;
+        _settings.GameResolutionHeight = resolutionHeight;
         _settings.Save();
 
         // Mark that OK was clicked
@@ -288,6 +315,8 @@ public partial class SequentialPickerWindow : Window
             InputDirectory = SelectedFolderPath,
             OutputDirectory = SelectedOutputPath,
             DebugMode = _debugModeCheckbox.IsChecked ?? false,
+            GameResolutionWidth = resolutionWidth,
+            GameResolutionHeight = resolutionHeight,
             CancellationToken = _cancellationTokenSource.Token
         };
 

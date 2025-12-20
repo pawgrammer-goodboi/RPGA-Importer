@@ -55,6 +55,8 @@ public class App
             args.InputDirectory,
             args.OutputDirectory,
             args.DebugMode,
+            args.GameResolutionWidth,
+            args.GameResolutionHeight,
             _cancellationTokenSource.Token));
     }
 
@@ -62,6 +64,8 @@ public class App
         string inputDirectory,
         string outputDirectory,
         bool debugMode,
+        int gameResolutionWidth,
+        int gameResolutionHeight,
         CancellationToken cancellationToken)
     {
         var transformationState = new TransformationState();
@@ -91,6 +95,8 @@ public class App
                 inputDirectory,
                 outputDirectory,
                 debugMode,
+                gameResolutionWidth,
+                gameResolutionHeight,
                 logger,
                 progressReporter,
                 transformationState,

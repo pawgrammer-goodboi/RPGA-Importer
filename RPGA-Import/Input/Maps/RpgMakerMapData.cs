@@ -82,6 +82,14 @@ public class RpgMakerMapData
     public int Width { get; set; }
 
     /// <summary>
+    /// Events/entities on this map.
+    /// The array is 1-indexed with null at index 0, then events at their ID positions.
+    /// Null entries indicate removed or non-existent events.
+    /// </summary>
+    [JsonPropertyName("events")]
+    public List<RpgMakerEvent?>? Events { get; set; }
+
+    /// <summary>
     /// Flattened tile data array.
     /// Layout: 6 layers × height × width
     /// Index = layer * (width * height) + y * width + x

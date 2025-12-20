@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 using MAR.Game.RPGCore.Models.Database;
 using MAR.Game.RPGCore.Models.Maps;
 using MAR.Game.Shared.Extensions;
+using MAR.Game.Shared.Models.Natives;
+using MAR.Game.Shared.Models.UserInterfaces;
 
 namespace RPGA_Import.Database;
 
@@ -90,6 +92,112 @@ public class RPGDatabaseContext
 
         // Replace the Items array
         tilesetsNode["Items"] = newTilesetsArray;
+
+        // Write back with consistent formatting
+        var options = new JsonSerializerOptions { WriteIndented = false };
+        string updatedJson = rootNode.ToJsonString(options);
+        File.WriteAllText(_databasePath, updatedJson);
+
+        return previousCount;
+    }
+
+    /// <summary>
+    /// Update only the UserInterfaces section of the database without deserializing the entire database.
+    /// This avoids polymorphic deserialization issues with types like BaseSceneTransition.
+    /// </summary>
+    /// <param name="userInterfaces">The UserInterface objects to add (using actual MAR types)</param>
+    /// <returns>The number of UserInterfaces that were in the database before adding</returns>
+    public int UpdateUserInterfacesOnly(List<UserInterface> userInterfaces)
+    {
+        if (!File.Exists(_databasePath))
+        {
+            throw new FileNotFoundException($"Database.json not found at: {_databasePath}");
+        }
+
+        // Read as JSON DOM to avoid full deserialization
+        string jsonContent = File.ReadAllText(_databasePath);
+        var rootNode = JsonNode.Parse(jsonContent);
+
+        if (rootNode == null)
+        {
+            throw new InvalidOperationException("Failed to parse Database.json as JSON");
+        }
+
+        // Navigate to UserInterfaces.Items
+        var userInterfacesNode = rootNode["UserInterfaces"];
+        if (userInterfacesNode == null)
+        {
+            throw new InvalidOperationException("Database.json does not contain a UserInterfaces section");
+        }
+
+        var itemsNode = userInterfacesNode["Items"];
+        if (itemsNode == null)
+        {
+            throw new InvalidOperationException("Database.json UserInterfaces section does not contain Items array");
+        }
+
+        // Get current count before replacing
+        int previousCount = itemsNode.AsArray().Count;
+
+        // Serialize the new UserInterfaces using RPGA's serializer to get proper type discriminators
+        var newUserInterfacesJson = userInterfaces.Serialize();
+        var newUserInterfacesArray = JsonNode.Parse(newUserInterfacesJson);
+
+        // Replace the Items array
+        userInterfacesNode["Items"] = newUserInterfacesArray;
+
+        // Write back with consistent formatting
+        var options = new JsonSerializerOptions { WriteIndented = false };
+        string updatedJson = rootNode.ToJsonString(options);
+        File.WriteAllText(_databasePath, updatedJson);
+
+        return previousCount;
+    }
+
+    /// <summary>
+    /// Update only the FontFamilies section of the database without deserializing the entire database.
+    /// This avoids polymorphic deserialization issues with types like BaseSceneTransition.
+    /// </summary>
+    /// <param name="fontFamilies">The FontFamily objects to replace the existing ones with</param>
+    /// <returns>The number of FontFamilies that were in the database before replacement</returns>
+    public int UpdateFontFamiliesOnly(List<FontFamily> fontFamilies)
+    {
+        if (!File.Exists(_databasePath))
+        {
+            throw new FileNotFoundException($"Database.json not found at: {_databasePath}");
+        }
+
+        // Read as JSON DOM to avoid full deserialization
+        string jsonContent = File.ReadAllText(_databasePath);
+        var rootNode = JsonNode.Parse(jsonContent);
+
+        if (rootNode == null)
+        {
+            throw new InvalidOperationException("Failed to parse Database.json as JSON");
+        }
+
+        // Navigate to FontFamilies.Items
+        var fontFamiliesNode = rootNode["FontFamilies"];
+        if (fontFamiliesNode == null)
+        {
+            throw new InvalidOperationException("Database.json does not contain a FontFamilies section");
+        }
+
+        var itemsNode = fontFamiliesNode["Items"];
+        if (itemsNode == null)
+        {
+            throw new InvalidOperationException("Database.json FontFamilies section does not contain Items array");
+        }
+
+        // Get current count before replacing
+        int previousCount = itemsNode.AsArray().Count;
+
+        // Serialize the new FontFamilies using RPGA's serializer
+        var newFontFamiliesJson = fontFamilies.Serialize();
+        var newFontFamiliesArray = JsonNode.Parse(newFontFamiliesJson);
+
+        // Replace the Items array
+        fontFamiliesNode["Items"] = newFontFamiliesArray;
 
         // Write back with consistent formatting
         var options = new JsonSerializerOptions { WriteIndented = false };

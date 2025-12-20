@@ -58,4 +58,18 @@ public class ProcessingConfig
     /// If true, output intermediate debug files (details JSON, universal.txt metadata).
     /// </summary>
     public bool DebugMode { get; init; }
+
+    /// <summary>
+    /// Target game resolution width in pixels.
+    /// This affects UI element positioning and system video settings.
+    /// Default is RMMZ standard resolution (816).
+    /// </summary>
+    public int GameResolutionWidth { get; init; } = 816;
+
+    /// <summary>
+    /// Target game resolution height in pixels.
+    /// This affects UI element positioning and system video settings.
+    /// Default is RMMZ standard resolution (624).
+    /// </summary>
+    public int GameResolutionHeight { get; init; } = 624;
 }

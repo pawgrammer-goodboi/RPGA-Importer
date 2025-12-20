@@ -21,6 +21,20 @@ public class AppSettings
     public string? LastOutputDirectory { get; set; }
 
     /// <summary>
+    /// Target game resolution width in pixels.
+    /// This affects UI element positioning and system video settings.
+    /// Default is RMMZ standard resolution (816).
+    /// </summary>
+    public int GameResolutionWidth { get; set; } = 816;
+
+    /// <summary>
+    /// Target game resolution height in pixels.
+    /// This affects UI element positioning and system video settings.
+    /// Default is RMMZ standard resolution (624).
+    /// </summary>
+    public int GameResolutionHeight { get; set; } = 624;
+
+    /// <summary>
     /// Load settings from disk, or create default if not found
     /// </summary>
     public static AppSettings Load()

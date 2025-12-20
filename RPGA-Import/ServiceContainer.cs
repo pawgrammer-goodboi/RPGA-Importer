@@ -4,8 +4,11 @@ using RPGA_Import.Database;
 using RPGA_Import.Input;
 using RPGA_Import.Input.Maps;
 using RPGA_Import.Input.SheetProcessors;
+using RPGA_Import.Input.Windows;
 using RPGA_Import.Output;
+using RPGA_Import.Output.Fonts;
 using RPGA_Import.Output.Maps;
+using RPGA_Import.Output.Windows;
 using RPGA_Import.Processors;
 using RPGA_Import.Processors.TilesetProcessing;
 
@@ -38,21 +41,36 @@ public static class ServiceContainer
         services.AddSingleton<MapDataLoader>();
         services.AddSingleton<TilesetDataLoader>();
 
+        // Register window input services
+        services.AddSingleton<WindowGraphicsExtractor>();
+        services.AddSingleton<TextCodeConverter>();
+
         // Register output layer services
         services.AddSingleton<OutputSlotMappingRegistry>();
         services.AddSingleton<TilesetReconstructor>();
         services.AddSingleton<TilesetResultBuilder>();
         services.AddSingleton<MapReconstructor>();
 
+        // Register window output services
+        services.AddSingleton<UserInterfaceReconstructor>();
+
+        // Register font output services
+        services.AddSingleton<FontReconstructor>();
+
         // Register database layer services
         services.AddSingleton<RpgaEditor>();
         services.AddSingleton<DatabaseEditor>();
         services.AddSingleton<ProjectEditor>();
+        services.AddSingleton<CoresEditor>();
 
         // Register processors
         services.AddSingleton<TilesetProcessor>();
         services.AddSingleton<AudioProcessor>();
         services.AddSingleton<ParallaxProcessor>();
+        services.AddSingleton<CharacterProcessor>();
+        services.AddSingleton<PortraitProcessor>();
+        services.AddSingleton<FontProcessor>();
+        services.AddSingleton<UserInterfaceProcessor>();
         services.AddSingleton<MapProcessor>();
         services.AddSingleton<MasterProcessor>();
 

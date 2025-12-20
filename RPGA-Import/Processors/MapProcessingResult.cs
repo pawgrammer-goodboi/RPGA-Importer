@@ -64,6 +64,16 @@ public class AllMapsProcessingResult
     public Dictionary<int, int> TilesetIdToOutputIndex { get; set; } = new Dictionary<int, int>();
 
     /// <summary>
+    /// Portrait processing results (for face image path lookup during reconstruction)
+    /// </summary>
+    public PortraitProcessingResult? PortraitResults { get; set; }
+
+    /// <summary>
+    /// Text color palette for RMMZ text code conversion (from windowskin)
+    /// </summary>
+    public string[] TextColorPalette { get; set; } = [];
+
+    /// <summary>
     /// Number of maps successfully processed
     /// </summary>
     public int SuccessCount => Maps.Count;

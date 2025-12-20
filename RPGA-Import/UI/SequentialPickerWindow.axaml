@@ -22,6 +22,20 @@
                                  Label="Output Directory:"
                                  Margin="0,15,0,0"/>
 
+        <!-- Resolution Settings -->
+        <StackPanel Orientation="Horizontal" Margin="0,15,0,0">
+            <TextBlock Text="Resolution:" Foreground="White" VerticalAlignment="Center" Width="100"/>
+            <TextBox Name="ResolutionWidthInput"
+                     Width="80"
+                     Text="816"
+                     Margin="0,0,5,0"/>
+            <TextBlock Text="x" Foreground="White" VerticalAlignment="Center" Margin="0,0,5,0"/>
+            <TextBox Name="ResolutionHeightInput"
+                     Width="80"
+                     Text="624"/>
+            <TextBlock Text="px" Foreground="White" VerticalAlignment="Center" Margin="5,0,0,0"/>
+        </StackPanel>
+
         <!-- Debug Mode Checkbox -->
         <CheckBox Name="DebugModeCheckbox"
                   Content="Debug Mode (output intermediate files)"

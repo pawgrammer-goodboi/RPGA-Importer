@@ -31,8 +31,14 @@
       <Reference Include="MAR.Game.Shared.Interfaces">
         <HintPath>/home/jonathan/.local/share/Steam/steamapps/common/RPG Architect/MAR.Game.Shared.Interfaces.dll</HintPath>
       </Reference>
+      <Reference Include="MAR.Game.Shared">
+        <HintPath>/home/jonathan/.local/share/Steam/steamapps/common/RPG Architect/MAR.Game.Shared.dll</HintPath>
+      </Reference>
       <Reference Include="MAR.Game.RPGCore.Interfaces">
         <HintPath>/home/jonathan/.local/share/Steam/steamapps/common/RPG Architect/MAR.Game.RPGCore.Interfaces.dll</HintPath>
+      </Reference>
+      <Reference Include="MAR.Game.RPGCore">
+        <HintPath>/home/jonathan/.local/share/Steam/steamapps/common/RPG Architect/MAR.Game.RPGCore.dll</HintPath>
       </Reference>
       <Reference Include="MAR.Game.Editors.RPG">
         <HintPath>/home/jonathan/.local/share/Steam/steamapps/common/RPG Architect/MAR.Game.Editors.RPG.dll</HintPath>
